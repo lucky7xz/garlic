@@ -246,7 +246,8 @@ func boardProjects(board domain.Board) []domain.Project {
 }
 
 // walkTree collects every file under dir that is allowed to travel. Ignored
-// directories are skipped whole, so a .git never gets walked at all.
+// directories are skipped whole, so a .git never gets walked at all. Symlinks
+// never travel.
 func walkTree(dir string, bulb domain.BoardOptions, keepGit bool) ([]File, error) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
@@ -265,7 +266,7 @@ func walkTree(dir string, bulb domain.BoardOptions, keepGit bool) ([]File, error
 			}
 			return nil
 		}
-		if !d.IsDir() {
+		if !d.IsDir() && d.Type()&fs.ModeSymlink == 0 {
 			files = append(files, File{Rel: rel, Local: p})
 		}
 		return nil

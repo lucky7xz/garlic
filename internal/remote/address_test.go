@@ -284,6 +284,40 @@ func TestSelectSkipsParkedCopies(t *testing.T) {
 	}
 }
 
+// A symlink is not a file of yours: one pointing at a folder (a venv's lib64)
+// can't be read as a file, so symlinks never travel.
+func TestSelectSkipsSymlinks(t *testing.T) {
+	opts := selectTestBoard(t)
+	bulb := opts[0]
+
+	running := filepath.Join(bulb.Path, "fitness", "running")
+	if err := os.Symlink("logs", filepath.Join(running, "logs64")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("plan.pdf", filepath.Join(running, "plan-link.pdf")); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := Select(Address{Bulb: "epics", Area: "fitness", Project: "running"}, opts, false)
+	if err != nil {
+		t.Fatalf("Select failed: %v", err)
+	}
+
+	var got []string
+	for _, f := range files {
+		got = append(got, f.Rel)
+	}
+	sort.Strings(got)
+	want := []string{
+		"epics/fitness/running.md",
+		"epics/fitness/running/logs/day1.txt",
+		"epics/fitness/running/plan.pdf",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+}
+
 // An address becomes a list of files to delete, so a segment that names nothing
 // on any board has to be refused rather than quietly matching nothing.
 func TestParseCommandRejectsDotSegments(t *testing.T) {
