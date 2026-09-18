@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -72,8 +73,11 @@ func expandRemoteRoot(root, home string) string {
 
 // localCensus hashes this side the same way sha256sum hashes the other.
 func localCensus(files []File) (Census, error) {
+	defer live.clear()
+
 	census := Census{}
-	for _, f := range files {
+	for i, f := range files {
+		live.step("hashing", i+1, len(files), f.Rel)
 		sum, err := hashFile(f.Local)
 		if err != nil {
 			return nil, err
@@ -146,6 +150,8 @@ func (c *conn) census() (Census, error) {
 		"cd %s 2>/dev/null || exit 0; find . -type f ! -name %s -exec sha256sum {} +",
 		quote(c.root), quote(ManifestName))
 
+	live.say("hashing what " + c.remote.Name + " holds")
+	defer live.clear()
 	out, err := c.run(script, nil)
 	if err != nil {
 		return nil, err
@@ -257,28 +263,55 @@ func (c *conn) push(bulb domain.BoardOptions, rels []string) error {
 	if _, err := c.run("mkdir -p "+quote(bulbRoot), nil); err != nil {
 		return err
 	}
-	return c.rsync(rels, bulb.Path+"/", c.remote.Host+":"+bulbRoot+"/")
+	return c.rsync("sending", rels, bulb.Path+"/", c.remote.Host+":"+bulbRoot+"/")
 }
 
 // pull is the same transfer with the ends swapped.
 func (c *conn) pull(bulb domain.BoardOptions, rels []string) error {
 	src := c.remote.Host + ":" + path.Join(c.root, bulb.Name) + "/"
-	return c.rsync(rels, src, bulb.Path+"/")
+	return c.rsync("receiving", rels, src, bulb.Path+"/")
 }
 
-func (c *conn) rsync(rels []string, src, dest string) error {
+// rsync moves the listed files and draws a bar as they land. -v names each file
+// once it is done; every rsync has it, where --info=progress2 is missing from
+// the openrsync macOS ships. A file rsync finds already in place is not named,
+// so the bar can finish short of full -- the transfer is still complete.
+func (c *conn) rsync(verb string, rels []string, src, dest string) error {
 	if len(rels) == 0 {
 		return nil
 	}
 
-	args := append(rsyncArgs(c.remote), "--files-from=-", src, dest)
+	args := append(rsyncArgs(c.remote), "-v", "--files-from=-", src, dest)
 
 	cmd := exec.Command("rsync", args...)
 	cmd.Stdin = strings.NewReader(strings.Join(rels, "\n") + "\n")
 
 	var errs bytes.Buffer
 	cmd.Stderr = &errs
-	if err := cmd.Run(); err != nil {
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+
+	defer live.clear()
+	wanted := make(map[string]bool, len(rels))
+	for _, rel := range rels {
+		wanted[rel] = true
+	}
+	done := 0
+	live.step(verb, done, len(rels), "")
+	lines := bufio.NewScanner(out)
+	for lines.Scan() {
+		if name := lines.Text(); wanted[name] {
+			done++
+			live.step(verb, done, len(rels), name)
+		}
+	}
+
+	if err := cmd.Wait(); err != nil {
 		return fmt.Errorf("rsync: %w: %s", err, strings.TrimSpace(errs.String()))
 	}
 	return nil
