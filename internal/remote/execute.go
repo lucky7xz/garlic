@@ -11,15 +11,26 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/lucky7xz/garlic/internal/domain"
 )
 
+// shared lets every ssh and rsync in one run ride a single connection. Each
+// fresh connection pays a full handshake, which over a slow link like wireguard
+// costs more than the work itself. The socket outlives the run by a minute, so
+// a status followed by a harvest reuses it too.
+var shared = []string{
+	"-o", "ControlMaster=auto",
+	"-o", "ControlPath=~/.ssh/garlic-%C",
+	"-o", "ControlPersist=60",
+}
+
 // sshArgs builds the flags and destination for one ssh invocation.
 func sshArgs(r domain.Remote) []string {
-	var args []string
+	args := slices.Clone(shared)
 	if r.Port != 0 {
 		args = append(args, "-p", fmt.Sprint(r.Port))
 	}
@@ -38,23 +49,17 @@ func sshArgs(r domain.Remote) []string {
 // timestamp or mode, so there is nothing to preserve.
 func rsyncArgs(r domain.Remote) []string {
 	args := []string{"-a", "--no-perms", "--protect-args"}
-	if transport := rsyncTransport(r); transport != "" {
-		args = append(args, "-e", transport)
-	}
-	return args
+	return append(args, "-e", rsyncTransport(r))
 }
 
-// rsyncTransport is rsync's -e argument, or "" when plain ssh will do.
+// rsyncTransport is rsync's -e argument.
 func rsyncTransport(r domain.Remote) string {
-	transport := "ssh"
+	transport := "ssh " + strings.Join(shared, " ")
 	if r.Port != 0 {
 		transport += fmt.Sprintf(" -p %d", r.Port)
 	}
 	if r.IdentityFile != "" {
 		transport += " -i " + r.IdentityFile
-	}
-	if transport == "ssh" {
-		return ""
 	}
 	return transport
 }

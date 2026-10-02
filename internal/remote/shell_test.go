@@ -74,7 +74,7 @@ func TestShellCarriesTheConnectionFlags(t *testing.T) {
 	r := domain.Remote{Host: "me@agent", Port: 2222, IdentityFile: "/home/me/.ssh/id_agent", Root: "/srv"}
 	args := Shell(r, "epics/bioz/mealprep.md", ".md").Args
 
-	want := []string{"ssh", "-t", "-p", "2222", "-i", "/home/me/.ssh/id_agent", "me@agent"}
+	want := append(append([]string{"ssh", "-t"}, shared...), "-p", "2222", "-i", "/home/me/.ssh/id_agent", "me@agent")
 	for i, w := range want {
 		if i >= len(args) || args[i] != w {
 			t.Fatalf("args are %q, want them to start with %q", args, want)

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lucky7xz/garlic/internal/domain"
@@ -20,22 +21,22 @@ func TestSSHArgs(t *testing.T) {
 		{
 			"bare destination",
 			domain.Remote{Host: "you@1.2.3.4"},
-			[]string{"you@1.2.3.4"},
+			append(slices.Clone(shared), "you@1.2.3.4"),
 		},
 		{
 			"port only",
 			domain.Remote{Host: "you@1.2.3.4", Port: 2222},
-			[]string{"-p", "2222", "you@1.2.3.4"},
+			append(slices.Clone(shared), "-p", "2222", "you@1.2.3.4"),
 		},
 		{
 			"identity only",
 			domain.Remote{Host: "you@1.2.3.4", IdentityFile: "/home/you/.ssh/k"},
-			[]string{"-i", "/home/you/.ssh/k", "you@1.2.3.4"},
+			append(slices.Clone(shared), "-i", "/home/you/.ssh/k", "you@1.2.3.4"),
 		},
 		{
 			"both",
 			domain.Remote{Host: "you@1.2.3.4", Port: 2222, IdentityFile: "/home/you/.ssh/k"},
-			[]string{"-p", "2222", "-i", "/home/you/.ssh/k", "you@1.2.3.4"},
+			append(slices.Clone(shared), "-p", "2222", "-i", "/home/you/.ssh/k", "you@1.2.3.4"),
 		},
 	}
 
@@ -49,12 +50,13 @@ func TestSSHArgs(t *testing.T) {
 }
 
 func TestRsyncTransport(t *testing.T) {
-	if got := rsyncTransport(domain.Remote{Host: "you@1.2.3.4"}); got != "" {
-		t.Errorf("plain remote should use rsync's default ssh, got %q", got)
+	base := "ssh -o ControlMaster=auto -o ControlPath=~/.ssh/garlic-%C -o ControlPersist=60"
+	if got := rsyncTransport(domain.Remote{Host: "you@1.2.3.4"}); got != base {
+		t.Errorf("got %q, want %q", got, base)
 	}
 
 	got := rsyncTransport(domain.Remote{Host: "you@1.2.3.4", Port: 2222, IdentityFile: "/home/you/.ssh/k"})
-	want := "ssh -p 2222 -i /home/you/.ssh/k"
+	want := base + " -p 2222 -i /home/you/.ssh/k"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -148,9 +150,6 @@ func TestRsyncArgsDoNotPreservePerms(t *testing.T) {
 	if !slices.Contains(args, "--protect-args") {
 		t.Errorf("expected --protect-args, got %v", args)
 	}
-	if slices.Contains(args, "-e") {
-		t.Errorf("a plain remote needs no -e, got %v", args)
-	}
 }
 
 func TestRsyncArgsCarryTransport(t *testing.T) {
@@ -160,8 +159,8 @@ func TestRsyncArgsCarryTransport(t *testing.T) {
 	if i < 0 || i+1 >= len(args) {
 		t.Fatalf("expected -e with a value, got %v", args)
 	}
-	if args[i+1] != "ssh -p 2222" {
-		t.Errorf("got %q, want %q", args[i+1], "ssh -p 2222")
+	if !strings.HasSuffix(args[i+1], " -p 2222") {
+		t.Errorf("got %q, want it to end with -p 2222", args[i+1])
 	}
 }
 
