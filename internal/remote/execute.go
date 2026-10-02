@@ -144,11 +144,10 @@ func (c *conn) run(script string, stdin io.Reader) ([]byte, error) {
 	return sshRun(c.remote, script, stdin)
 }
 
-// census hashes the whole root in one round trip; scoping happens locally.
-func (c *conn) census() (Census, error) {
-	script := fmt.Sprintf(
-		"cd %s 2>/dev/null || exit 0; find . -type f ! -name %s -exec sha256sum {} +",
-		quote(c.root), quote(ManifestName))
+// census hashes the remote in one round trip. With no dirs it hashes the whole
+// root, which only wipe needs; the other verbs name the folders they ask about.
+func (c *conn) census(dirs, ignore []string, skipGit bool) (Census, error) {
+	script := censusScript(c.root, dirs, ignore, skipGit)
 
 	live.say("hashing what " + c.remote.Name + " holds")
 	defer live.clear()
@@ -157,6 +156,38 @@ func (c *conn) census() (Census, error) {
 		return nil, err
 	}
 	return parseSums(out)
+}
+
+// censusScript is the find behind census. Ignored folders are never entered,
+// so a venv costs nothing. With skipGit a .git is not hashed either: it is
+// printed as "git  <path>", enough for repoAreas to see a repository is there.
+func censusScript(root string, dirs, ignore []string, skipGit bool) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "cd %s 2>/dev/null || exit 0; set --; ", quote(root))
+	if len(dirs) == 0 {
+		b.WriteString("set -- .; ")
+	} else {
+		for _, d := range dirs {
+			fmt.Fprintf(&b, "[ -e %s ] && set -- \"$@\" %s; ", quote(d), quote(d))
+		}
+		b.WriteString(`[ $# -gt 0 ] || exit 0; `)
+	}
+	b.WriteString(`find "$@"`)
+	if len(ignore) > 0 {
+		b.WriteString(` \(`)
+		for i, name := range ignore {
+			if i > 0 {
+				b.WriteString(" -o")
+			}
+			fmt.Fprintf(&b, " -name %s", quote(name))
+		}
+		b.WriteString(` \) -prune -o`)
+	}
+	if skipGit {
+		b.WriteString(` -name .git -prune -exec printf 'git  %s\n' {} + -o`)
+	}
+	fmt.Fprintf(&b, " -type f ! -name %s -exec sha256sum {} +", quote(ManifestName))
+	return b.String()
 }
 
 // readManifests fetches every bulb's baseline in one round trip. Each manifest

@@ -3,6 +3,7 @@ package remote
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -77,7 +78,7 @@ func wipe(cfg domain.Config, c *conn, addr Address) error {
 		opts = []domain.BoardOptions{bulb}
 	}
 
-	remote, err := c.census()
+	remote, err := c.census(nil, nil, false)
 	if err != nil {
 		return err
 	}
@@ -323,7 +324,8 @@ func plant(cfg domain.Config, c *conn, addr Address, withGit bool) error {
 		base.Planted = Plantings{}
 	}
 
-	remote, err := c.census()
+	// .git is hashed in full here: plant --git records it in the manifest.
+	remote, err := c.census(censusDirs(addr, opts), bulb.Ignore, false)
 	if err != nil {
 		return err
 	}
@@ -385,18 +387,21 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 		return fmt.Errorf("no manifest at %s — nothing was planted here, or it was wiped", c.Describe())
 	}
 
-	remote, err := c.census()
-	if err != nil {
-		return err
-	}
-
 	opts := cfg.GetBoardOptions()
+	ignore := cfg.Ignore
 	if addr.Bulb != "" {
 		bulb, err := findBulb(addr.Bulb, opts)
 		if err != nil {
 			return err
 		}
 		opts = []domain.BoardOptions{bulb}
+		ignore = bulb.Ignore
+	}
+
+	// Harvest never collects a .git, so there is no reason to hash one.
+	remote, err := c.census(censusDirs(addr, opts), ignore, true)
+	if err != nil {
+		return err
 	}
 
 	for _, bulb := range opts {
@@ -409,7 +414,7 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 		}
 		base := found[bulb.Name]
 
-		all, err := bulbCensus(bulb)
+		all, err := bulbCensus(bulb, here)
 		if err != nil {
 			return err
 		}
@@ -561,12 +566,35 @@ func reportDirty(dirty []string) {
 //
 // Never keeps .git: this feeds harvest, and a collected repository is the one
 // thing that can corrupt yours.
-func bulbCensus(bulb domain.BoardOptions) (Census, error) {
+func bulbCensus(bulb domain.BoardOptions, addr Address) (Census, error) {
 	files, err := BulbFiles(bulb, false)
 	if err != nil {
 		return nil, err
 	}
-	return localCensus(files)
+	// Only what the address names is hashed; the rest of the bulb is never compared.
+	kept := files[:0]
+	for _, f := range files {
+		if inScope(f.Rel, addr, bulb.Extension, bulb.WholeFolder) {
+			kept = append(kept, f)
+		}
+	}
+	return localCensus(kept)
+}
+
+// censusDirs is the folders on the remote an address reaches: the area, the
+// bulb, or every bulb.
+func censusDirs(addr Address, opts []domain.BoardOptions) []string {
+	if addr.Bulb == "" {
+		dirs := make([]string, 0, len(opts))
+		for _, bulb := range opts {
+			dirs = append(dirs, bulb.Name)
+		}
+		return dirs
+	}
+	if addr.Area == "" {
+		return []string{addr.Bulb}
+	}
+	return []string{path.Join(addr.Bulb, addr.Area)}
 }
 
 // reckon builds the three states for one bulb and reads them. It asks the

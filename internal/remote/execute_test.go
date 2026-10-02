@@ -2,6 +2,7 @@ package remote
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -161,5 +162,60 @@ func TestRsyncArgsCarryTransport(t *testing.T) {
 	}
 	if args[i+1] != "ssh -p 2222" {
 		t.Errorf("got %q, want %q", args[i+1], "ssh -p 2222")
+	}
+}
+
+// The census script runs on the remote; run it here against a temp root to see
+// that it reaches only the named folders, never enters an ignored one, and
+// reports a .git without hashing it.
+func TestCensusScript(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{
+		"scripts/app/main.go",
+		"scripts/app/venv/bin/python",
+		"scripts/hyprnix/.git/HEAD",
+		"scripts/hyprnix/flake.nix",
+		"epics/cook/cook.md",
+	} {
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(rel), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run := func(dirs []string, skipGit bool) []string {
+		out, err := exec.Command("sh", "-c", censusScript(root, dirs, []string{"venv"}, skipGit)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		census, err := parseSums(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rel := range census {
+			got = append(got, rel)
+		}
+		slices.Sort(got)
+		return got
+	}
+
+	got := run([]string{"scripts", "missing"}, true)
+	want := []string{"scripts/app/main.go", "scripts/hyprnix/.git", "scripts/hyprnix/flake.nix"}
+	if !slices.Equal(got, want) {
+		t.Errorf("census = %v, want %v", got, want)
+	}
+
+	got = run([]string{"scripts/hyprnix"}, false)
+	want = []string{"scripts/hyprnix/.git/HEAD", "scripts/hyprnix/flake.nix"}
+	if !slices.Equal(got, want) {
+		t.Errorf("census without skipGit = %v, want %v", got, want)
+	}
+
+	if got := run(nil, true); !slices.Contains(got, "epics/cook/cook.md") {
+		t.Errorf("no dirs should mean the whole root, got %v", got)
 	}
 }

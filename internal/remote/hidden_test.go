@@ -122,7 +122,7 @@ func TestHiddenStillReachesTheHarvestPlan(t *testing.T) {
 	bulb := hiddenBoard(t)
 	addr := Address{Bulb: "epics", Area: "fitness"}
 
-	all, err := bulbCensus(bulb)
+	all, err := bulbCensus(bulb, Address{})
 	if err != nil {
 		t.Fatal(err)
 	}

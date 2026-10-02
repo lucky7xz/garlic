@@ -187,13 +187,34 @@ func TestSelectWithGit(t *testing.T) {
 
 // bulbCensus feeds harvest, so it must never keep .git whatever plant sent.
 func TestBulbCensusNeverKeepsGit(t *testing.T) {
-	census, err := bulbCensus(semiBulb(t))
+	census, err := bulbCensus(semiBulb(t), Address{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for rel := range census {
 		if strings.Contains(rel, "/.git/") {
 			t.Errorf("harvest would compare against %q", rel)
+		}
+	}
+}
+
+// Naming an area hashes that area only; the rest of the bulb is never compared.
+func TestBulbCensusHashesOnlyTheAddress(t *testing.T) {
+	bulb := semiBulb(t)
+	if err := os.WriteFile(filepath.Join(bulb.Path, "neofetch", "neofetch.clove.md"), []byte("#statustag-onHold\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	census, err := bulbCensus(bulb, Address{Bulb: "scripts", Area: "neofetch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(census) == 0 {
+		t.Fatal("the addressed area was not hashed")
+	}
+	for rel := range census {
+		if !strings.HasPrefix(rel, "scripts/neofetch/") {
+			t.Errorf("hashed %q, outside the address", rel)
 		}
 	}
 }
