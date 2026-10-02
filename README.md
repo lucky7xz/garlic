@@ -140,6 +140,7 @@ Two marks appear on the board:
 | `alt_modifier` | the modifier for the alternatives, default `alt`. Workspace jumping stays on `alt+1..9` whatever you set, since terminals cannot send `ctrl+<digit>` as a distinct key |
 | `async_apps` | launched detached, for GUI tools. Never put a TUI here — it would lose the terminal |
 | `theme` | see [Theming](#-theming) |
+| `ignore` | what never travels to or from a remote, from any bulb |
 | `[[full-bulb]]` / `[[semi-bulb]]` | a workspace: its `path`, its `statuses`, and optionally what to `ignore` |
 | `[[remote]]` | a machine to plant to — see [Planting and harvesting](#-planting-and-harvesting) |
 
@@ -154,6 +155,8 @@ alt_modifier     = "alt"
 
 async_apps = ["xdg-open", "open", "dolphin", "gedit", "code"]
 
+ignore = ["venv", ".venv", "node_modules", "__pycache__", ".DS_Store"]
+
 [[full-bulb]]
 path     = "~/shara/epics"
 statuses = ["inProgress", "onHold", "toDo"]
@@ -161,7 +164,7 @@ statuses = ["inProgress", "onHold", "toDo"]
 [[semi-bulb]]
 path     = "~/shara/scripts"
 statuses = ["inProgress", "onHold"]
-ignore   = ["dist", "node_modules"]
+ignore   = ["dist", "target"]
 ```
 
 > [!IMPORTANT]
@@ -303,7 +306,8 @@ on top of yours while your objects stayed, leaving branch pointers and worktree
 disagreeing. Planting into an empty tree has no such hazard, which is why
 `plant --git` exists and harvest has no counterpart — it fetches instead.
 
-Everything else is up to you, via `ignore` on the bulb. Patterns match whole path
+Everything else is up to you: the top-level `ignore` applies to every bulb, and
+a bulb's own `ignore` adds to it. Patterns match whole path
 segments rather than substrings, so `dist` cannot swallow `distributed`.
 
 </details>

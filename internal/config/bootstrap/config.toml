@@ -12,6 +12,12 @@ theme = "jade"
 # └──────────────────────────────────────────────────────────────────────────┘
 async_apps = ["xdg-open", "open", "dolphin", "gedit", "code", "nautilus", "thunar", "kate"]
 
+# ┌─ Ignore ─────────────────────────────────────────────────────────────────┐
+# │ Folders and files that never travel to or from a remote, from any bulb.
+# │ A bulb's own `ignore` adds to this list.
+# └──────────────────────────────────────────────────────────────────────────┘
+ignore = ["venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"]
+
 # ┌─ Editor ─────────────────────────────────────────────────────────────────┐
 # │ Text editor to use when opening files (overridden by $EDITOR)
 # └──────────────────────────────────────────────────────────────────────────┘
@@ -56,14 +62,14 @@ statuses = ["inProgress", "onHold", "toDo"]
 # │
 # │ A semi bulb's folder IS the project: the `.clove.md` marks it as in play,
 # │ and the whole folder travels when you plant or harvest it. Use `ignore` to
-# │ keep build output and dependencies out of the transfer. `.git` is always
+# │ keep build output out of the transfer, on top of the global list. `.git` is always
 # │ excluded and cannot be included -- rsync merges without deleting, so a
 # │ harvested refs/ or index would leave your repo pointing at the wrong commits.
 # └──────────────────────────────────────────────────────────────────────────┘
 [[semi-bulb]]
 path = "~/shara/scripts"
 statuses = ["inProgress", "onHold"]
-ignore = ["dist", "node_modules", "target", ".venv"]
+ignore = ["dist", "target"]
 
 [[semi-bulb]]
 path = "~/shara/decks"

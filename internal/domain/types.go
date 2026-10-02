@@ -72,7 +72,9 @@ type Config struct {
 	AltEditor      string       `toml:"alt_editor"`
 	AltFileManager string       `toml:"alt_file_manager"`
 	AsyncApps      []string     `toml:"async_apps"`
-	Remotes        []Remote     `toml:"remote"`
+	// Ignore is what never travels from any bulb; each bulb's own list adds to it.
+	Ignore  []string `toml:"ignore"`
+	Remotes []Remote `toml:"remote"`
 }
 
 // FindRemote resolves the name given after "@".
@@ -88,6 +90,11 @@ func (c Config) FindRemote(name string) (Remote, error) {
 	return Remote{}, fmt.Errorf("no remote named %q", name)
 }
 
+// ignoreFor is the global ignore list followed by the bulb's own.
+func (c Config) ignoreFor(bulb BulbConfig) []string {
+	return append(append([]string{}, c.Ignore...), bulb.Ignore...)
+}
+
 func (c Config) GetBoardOptions() []BoardOptions {
 	var opts []BoardOptions
 	for _, bulb := range c.FullBulbs {
@@ -97,7 +104,7 @@ func (c Config) GetBoardOptions() []BoardOptions {
 			Extension:           ".md",
 			Statuses:            bulb.Statuses,
 			ShowEmptyCategories: true,
-			Ignore:              bulb.Ignore,
+			Ignore:              c.ignoreFor(bulb),
 		})
 	}
 	for _, bulb := range c.SemiBulbs {
@@ -108,7 +115,7 @@ func (c Config) GetBoardOptions() []BoardOptions {
 			Statuses:            bulb.Statuses,
 			ShowEmptyCategories: false,
 			WholeFolder:         true,
-			Ignore:              bulb.Ignore,
+			Ignore:              c.ignoreFor(bulb),
 		})
 	}
 	return opts
