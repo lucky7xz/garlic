@@ -343,7 +343,7 @@ func TestParseCommandRejectsBadFlags(t *testing.T) {
 	}{
 		{"--all on plant", []string{"plant", "--all", "epics", "@", "agent"}},
 		{"--all on harvest", []string{"harvest", "--all", "epics", "@", "agent"}},
-		{"--all on status", []string{"status", "--all", "@", "agent"}},
+		{"--all on status with a wipe flag", []string{"status", "--git", "@", "agent"}},
 		{"unknown flag", []string{"wipe", "--everything", "@", "agent"}},
 		// --all is gone: one rule decides what a wipe takes, and it is the address.
 		{"--all on wipe", []string{"wipe", "--all", "@", "agent"}},
@@ -356,6 +356,19 @@ func TestParseCommandRejectsBadFlags(t *testing.T) {
 				t.Errorf("ParseCommand(%v) succeeded, want error", c.args)
 			}
 		})
+	}
+}
+
+// --all asks status for every file instead of a count per area.
+func TestParseCommandAllFlagOnStatus(t *testing.T) {
+	for _, args := range [][]string{
+		{"status", "--all", "@", "agent"},
+		{"status", "epics", "--all", "@", "agent"},
+	} {
+		cmd, err := ParseCommand(args)
+		if err != nil || !cmd.All {
+			t.Errorf("ParseCommand(%v) = %+v, %v; want All set", args, cmd, err)
+		}
 	}
 }
 

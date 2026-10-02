@@ -195,7 +195,7 @@ there — garlic writes a plain tree inside `root` and nothing outside it.
 | | |
 |---|---|
 | `garlic plant epics/fitness/running @ agent` | send it |
-| `garlic status @ agent` | what changed over there? |
+| `garlic status @ agent` | what changed over there? (a count per area; `--all` lists files) |
 | `garlic harvest epics/fitness/running @ agent` | bring the work back |
 | `garlic wipe epics/fitness/running @ agent` | reset it, then plant again |
 

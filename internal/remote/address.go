@@ -30,6 +30,9 @@ type Command struct {
 	// against your real history. Only plant accepts it: harvest never collects
 	// a .git, whatever put one there.
 	Git bool
+	// All asks status for every file rather than a count per area. Only status
+	// accepts it.
+	All bool
 }
 
 // How deep an address each verb accepts. plant and harvest write, so they insist
@@ -68,10 +71,14 @@ func ParseCommand(args []string) (Command, error) {
 			address = append(address, arg)
 			continue
 		}
-		if arg != "--git" || cmd.Verb != "plant" {
+		switch {
+		case arg == "--git" && cmd.Verb == "plant":
+			cmd.Git = true
+		case arg == "--all" && cmd.Verb == "status":
+			cmd.All = true
+		default:
 			return cmd, fmt.Errorf("%s takes no %s", cmd.Verb, arg)
 		}
-		cmd.Git = true
 	}
 	rest = address
 

@@ -41,9 +41,12 @@ func Run(cfg domain.Config, args []string) error {
 	case "plant":
 		return plant(cfg, c, cmd.Address, cmd.Git)
 	case "harvest":
-		return harvest(cfg, c, cmd.Address, true)
+		return harvest(cfg, c, cmd.Address, true, false)
 	case "status":
-		if err := harvest(cfg, c, cmd.Address, false); err != nil {
+		// A whole bulb or remote is read as a count per area; naming an area, or
+		// asking with --all, is what brings the file names.
+		overview := cmd.Address.Area == "" && !cmd.All
+		if err := harvest(cfg, c, cmd.Address, false, overview); err != nil {
 			return err
 		}
 		// status is the calm, read-only verb, so it is where garlic mentions the
@@ -377,8 +380,9 @@ func plant(cfg domain.Config, c *conn, addr Address, withGit bool) error {
 }
 
 // harvest collects what the agent produced. With apply false it is `status`:
-// the same reckoning, printed and not acted on.
-func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
+// the same reckoning, printed and not acted on. With overview it prints counts
+// per area, not names.
+func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) error {
 	found, err := c.readManifests()
 	if err != nil {
 		return err
@@ -404,6 +408,7 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 		return err
 	}
 
+	var rows []Row
 	for _, bulb := range opts {
 		// With no address, each bulb is reckoned against its own slice of the
 		// root. A bulb with no manifest needs no special case: its baseline is
@@ -431,12 +436,24 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 		// flatten every commit into one and then race with the merge you would
 		// have to do anyway. Decided per folder, because a bulb is a shelf --
 		// one folder can be a repo and its neighbour plain files.
-		repos := repoAreas(remote, here, bulb)
+		repos, remoteOnly := splitRepos(bulb, repoAreas(remote, here, bulb))
 		skip := map[string]bool{}
+		var repoNames, remoteOnlyNames []string
+		for _, area := range remoteOnly {
+			name := bulb.Name + "/" + area
+			if overview {
+				remoteOnlyNames = append(remoteOnlyNames, name)
+			} else {
+				fmt.Printf("%s is a repository on %s you have not planted — nothing to harvest\n", name, c.remote.Name)
+			}
+			skip[name+"/"] = true
+		}
 		for _, area := range repos {
 			at := here
 			at.Area = area
-			if err := harvestRepo(c, bulb, at, apply); err != nil {
+			if overview {
+				repoNames = append(repoNames, bulb.Name+"/"+area)
+			} else if err := harvestRepo(c, bulb, at, apply); err != nil {
 				return err
 			}
 			skip[bulb.Name+"/"+area+"/"] = true
@@ -456,7 +473,7 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 
 		// status changes nothing, so it names them and asks nothing.
 		takeHidden := false
-		if len(setAside) > 0 {
+		if len(setAside) > 0 && !overview {
 			fmt.Print(renderSetAside(setAside))
 			if apply {
 				takeHidden = confirm(os.Stdout, os.Stdin,
@@ -490,11 +507,18 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply bool) error {
 				return err
 			}
 		}
+		if overview {
+			rows = append(rows, summarize(p, Manifest(scope(Census(base.Hashes), here, bulb)), repoNames, remoteOnlyNames)...)
+			continue
+		}
 		// A bulb of nothing but repositories has already said everything it
 		// has to say; an empty file report under it would be noise.
-		if len(repos) == 0 || !p.Empty() {
+		if len(repos)+len(remoteOnly) == 0 || !p.Empty() {
 			report(verbLabel(apply), here.String(), c.Describe(), p)
 		}
+	}
+	if overview {
+		fmt.Print(renderSummary(verbLabel(apply), addr.String(), c.Describe(), c.remote.Name, rows, terminalWidth()))
 	}
 	return nil
 }

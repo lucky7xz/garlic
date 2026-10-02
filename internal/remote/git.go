@@ -2,8 +2,10 @@ package remote
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -60,6 +62,20 @@ func repoAreas(census Census, addr Address, bulb domain.BoardOptions) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// splitRepos sorts the repository folders found over there by whether you have
+// the repository too. One that exists only on the remote was never planted, so
+// there is nothing here for a fetch to land in.
+func splitRepos(bulb domain.BoardOptions, areas []string) (planted, remoteOnly []string) {
+	for _, area := range areas {
+		if _, err := os.Stat(filepath.Join(bulb.Path, area, ".git")); err == nil {
+			planted = append(planted, area)
+		} else {
+			remoteOnly = append(remoteOnly, area)
+		}
+	}
+	return planted, remoteOnly
 }
 
 // gitDir is the address as a path on the remote.

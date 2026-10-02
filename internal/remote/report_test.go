@@ -223,3 +223,113 @@ func TestRuleFollowsTheHeader(t *testing.T) {
 		t.Errorf("the report should close with the same rule it opened with:\n%s", got)
 	}
 }
+
+func TestSummarizeCountsPerArea(t *testing.T) {
+	p := Plan{
+		Take:    []string{"epics/fit/run.md", "epics/fit/run/map.png"},
+		Park:    []string{"epics/fit/hike.md"},
+		Push:    []string{"epics/cook/soup.md"},
+		Left:    []string{"scripts/tests/a.txt", "scripts/tests/b.txt", "scripts/tests/x/c.txt"},
+		Gone:    []string{"epics/cook/old.md"},
+		Blocked: []string{"epics/cook/stew.md"},
+	}
+	planted := Manifest{"epics/fit/run.md": "A", "epics/fit/hike.md": "B", "epics/cook/soup.md": "C"}
+
+	rows := summarize(p, planted, nil, nil)
+	want := []Row{
+		{Name: "epics/cook", Planted: 1, Agent: 2, Yours: 1},
+		{Name: "epics/fit", Planted: 2, Agent: 3},
+		{Name: "scripts/tests", Left: 3},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("rows = %+v, want %+v", rows, want)
+	}
+	for i := range want {
+		if rows[i] != want[i] {
+			t.Errorf("row %d = %+v, want %+v", i, rows[i], want[i])
+		}
+	}
+}
+
+func TestSummarizeRepoReplacesItsCounts(t *testing.T) {
+	planted := Manifest{"scripts/app/main.go": "A", "scripts/app/.git/HEAD": "B"}
+	rows := summarize(Plan{}, planted, []string{"scripts/app"}, nil)
+	if len(rows) != 1 || rows[0] != (Row{Name: "scripts/app", Repo: true}) {
+		t.Errorf("rows = %+v, want one repo row with no counts", rows)
+	}
+}
+
+func TestSummarizeRemoteOnlyRepo(t *testing.T) {
+	rows := summarize(Plan{}, Manifest{}, nil, []string{"scripts/hyprnix"})
+	if len(rows) != 1 || rows[0] != (Row{Name: "scripts/hyprnix", RemoteRepo: true}) {
+		t.Errorf("rows = %+v, want one remote-only repo row", rows)
+	}
+}
+
+// A repository you never planted is listed under what only the remote holds,
+// never in the grid of what you planted.
+func TestRenderSummaryRemoteOnlyRepoIsNotPlanted(t *testing.T) {
+	rows := []Row{{Name: "scripts/hyprnix", RemoteRepo: true}}
+	got := renderSummary("status", "", "you@host:/root", "berta", rows, 80)
+
+	for _, unwanted := range []string{"in sync", "┌", "planted │"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("summary has %q:\n%s", unwanted, got)
+		}
+	}
+	for _, want := range []string{"only on berta, never planted", "scripts/hyprnix  git repository"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestRenderSummaryNeverNamesAFile(t *testing.T) {
+	rows := []Row{
+		{Name: "epics/fit", Planted: 12, Agent: 2},
+		{Name: "epics/cook", Planted: 4},
+		{Name: "scripts/app", Repo: true},
+		{Name: "scripts/tests", Left: 4963},
+	}
+	got := renderSummary("status", "", "you@host:/root", "berta", rows, 80)
+
+	for _, want := range []string{"epics/fit", "scripts/app", "via git", "1 planted area in sync",
+		"scripts/tests  4963 files", "garlic status <name> @ berta", "--all"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary missing %q:\n%s", want, got)
+		}
+	}
+	// What you planted comes before what you did not.
+	if strings.Index(got, "epics/fit") > strings.Index(got, "scripts/tests") {
+		t.Errorf("planted areas should lead:\n%s", got)
+	}
+	// Clean areas fold away rather than taking a row each.
+	if strings.Contains(got, "epics/cook") {
+		t.Errorf("an in-sync area should fold into the count:\n%s", got)
+	}
+}
+
+func TestSummaryGridFitsTheTerminal(t *testing.T) {
+	rows := []Row{
+		{Name: "epics/bio", Planted: 12, Agent: 2, Left: 9},
+		{Name: "scripts/" + strings.Repeat("long-", 20), Planted: 3, Agent: 1},
+		{Name: "scripts/tests", Left: 4963},
+	}
+
+	// Below ~50 columns the numbers alone are wider than the terminal, and they win.
+	for _, width := range []int{60, 80, 200} {
+		got := renderSummary("status", "", "host:/root", "box", rows, width)
+		limit := min(width, ruleCeiling)
+		for _, line := range strings.Split(got, "\n") {
+			if lipgloss.Width(line) > limit {
+				t.Errorf("width %d: line is %d wide: %q", width, lipgloss.Width(line), line)
+			}
+		}
+		// The numbers are never what gives way.
+		for _, want := range []string{"changed there", "changed here", "4963 files", "9 files", "…"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("width %d: missing %q:\n%s", width, want, got)
+			}
+		}
+	}
+}

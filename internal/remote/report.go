@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/lipgloss/table"
 	"golang.org/x/term"
 )
 
@@ -110,6 +113,13 @@ func renderReport(verb, target, where string, p Plan) string {
 	return renderReportAt(verb, target, where, p, terminalWidth())
 }
 
+func reportHeader(verb, target, where string) string {
+	if target == "" {
+		target = "(everything)"
+	}
+	return fmt.Sprintf("%s %s @ %s", garlicMark+" "+verb, target, where)
+}
+
 // terminalWidth is the room the report has to lay names out in.
 func terminalWidth() int {
 	w, _, err := term.GetSize(int(os.Stdout.Fd()))
@@ -124,10 +134,7 @@ func terminalWidth() int {
 func renderReportAt(verb, target, where string, p Plan, width int) string {
 	var b strings.Builder
 
-	if target == "" {
-		target = "(everything)"
-	}
-	header := fmt.Sprintf("%s %s @ %s", garlicMark+" "+verb, target, where)
+	header := reportHeader(verb, target, where)
 	fmt.Fprintf(&b, "%s\n%s\n", header, rule(lipgloss.Width(header), width))
 
 	buckets := []struct {
@@ -318,4 +325,244 @@ func draw(names []string, widths []int, rows, indent int) string {
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
 	return b.String()
+}
+
+// Row is one area in the overview: how much of it was planted, how much has
+// moved on either side, and what sits over there that you never planted. A
+// repository carries no file counts -- git moves its commits.
+type Row struct {
+	Name    string
+	Planted int
+	Agent   int // changed or removed over there
+	Yours   int // changed here, not yet planted
+	Left    int // over there, in nothing you planted
+	Repo    bool
+	// RemoteRepo is a repository over there that you never planted.
+	RemoteRepo bool
+}
+
+// planted is whether the row belongs in the grid: you sent something there.
+func (r Row) planted() bool { return r.Repo || r.Planted+r.Agent+r.Yours > 0 }
+
+// attention is whether a planted row has something to look at.
+func (r Row) attention() bool { return r.Repo || r.Agent+r.Yours > 0 }
+
+// onlyThere is whether the remote holds something here you never planted.
+func (r Row) onlyThere() bool { return r.RemoteRepo || r.Left > 0 }
+
+// areaOf is the unit the overview counts in: bulb/area, or the bulb alone for a
+// file that sits at its root.
+func areaOf(rel string) string {
+	parts := strings.Split(rel, "/")
+	if len(parts) < 3 {
+		return parts[0]
+	}
+	return parts[0] + "/" + parts[1]
+}
+
+// summarize folds a plan into one row per area, by name.
+func summarize(p Plan, planted Manifest, repos, remoteOnly []string) []Row {
+	rows := map[string]*Row{}
+	row := func(rel string) *Row {
+		name := areaOf(rel)
+		if rows[name] == nil {
+			rows[name] = &Row{Name: name}
+		}
+		return rows[name]
+	}
+
+	for rel := range planted {
+		row(rel).Planted++
+	}
+	for _, rel := range p.Take {
+		row(rel).Agent++
+	}
+	for _, rel := range p.Park {
+		row(rel).Agent++
+	}
+	for _, rel := range p.Blocked {
+		row(rel).Agent++
+	}
+	for _, rel := range p.Gone {
+		row(rel).Agent++
+	}
+	for _, rel := range p.Push {
+		row(rel).Yours++
+	}
+	for _, rel := range p.LocalGone {
+		row(rel).Yours++
+	}
+	for _, rel := range p.Left {
+		row(rel).Left++
+	}
+	for _, name := range repos {
+		rows[name] = &Row{Name: name, Repo: true}
+	}
+	for _, name := range remoteOnly {
+		rows[name] = &Row{Name: name, RemoteRepo: true}
+	}
+
+	out := make([]Row, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// renderSummary is the report for a whole remote: a grid of what you planted
+// and what moved, then what sits over there that you never planted. The row's
+// name is the address to ask about next, so the way in is said once.
+func renderSummary(verb, target, where, remote string, rows []Row, width int) string {
+	var b strings.Builder
+	header := reportHeader(verb, target, where)
+	fmt.Fprintf(&b, "%s\n%s\n", header, rule(lipgloss.Width(header), width))
+
+	rows = slices.Clone(rows)
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+
+	var moved, there []Row
+	synced := 0
+	for _, r := range rows {
+		switch {
+		case r.attention():
+			moved = append(moved, r)
+		case r.planted():
+			synced++
+		}
+		if r.onlyThere() {
+			there = append(there, r)
+		}
+	}
+
+	if len(moved) > 0 {
+		b.WriteString("\n" + summaryGrid(moved, width))
+	}
+	if synced > 0 {
+		fmt.Fprintf(&b, "\n  %s\n", ruleStyle.Render(plural(synced, "planted area")+" in sync"))
+	}
+	if len(there) > 0 {
+		b.WriteString("\n" + renderOnlyThere(remote, there, width))
+	}
+	if len(moved)+synced+len(there) == 0 {
+		b.WriteString("\n  nothing to do\n")
+	}
+
+	fmt.Fprintf(&b, "\n  garlic %s <name> @ %s  names the files\n  --all  lists them everywhere\n", verb, remote)
+	b.WriteString(rule(lipgloss.Width(header), width) + "\n")
+	return b.String()
+}
+
+// summaryGrid is the table of planted areas that moved. It spans the terminal
+// up to the same ceiling as the rules, and when that is too little the area
+// column gives way, never the numbers.
+func summaryGrid(rows []Row, width int) string {
+	headers := []string{"area", "planted", "changed there", "changed here"}
+	cells := make([][]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Repo {
+			cells = append(cells, []string{r.Name, "repo", "via git", "via git"})
+			continue
+		}
+		cells = append(cells, []string{r.Name, count(r.Planted), count(r.Agent), count(r.Yours)})
+	}
+
+	// The numbers keep the width they need and the area name takes what is left,
+	// cut short with an ellipsis rather than wrapped into a column of fragments.
+	tableW := max(min(width, ruleCeiling), ruleFloor) - 2
+	numbers := 0
+	for col := 1; col < len(headers); col++ {
+		w := len(headers[col])
+		for _, c := range cells {
+			w = max(w, len(c[col]))
+		}
+		numbers += w + 2
+	}
+	// Every column has a space either side of it, and one rule more than columns.
+	longest := len("area")
+	for _, c := range cells {
+		longest = max(longest, len([]rune(c[0])))
+	}
+	nameW := max(min(tableW-numbers-2-len(headers)-1, longest), len("area"))
+	tableW = nameW + numbers + 2 + len(headers) + 1 // never narrower than the numbers need
+	for _, c := range cells {
+		c[0] = clip(c[0], nameW)
+	}
+
+	attention := headingStyles["Park"]
+	faint := lipgloss.NewStyle().Faint(true)
+	grid := table.New().
+		Border(lipgloss.NormalBorder()).
+		BorderStyle(ruleStyle).
+		Width(tableW).
+		Headers(headers...).
+		Rows(cells...).
+		StyleFunc(func(row, col int) lipgloss.Style {
+			style := lipgloss.NewStyle().Padding(0, 1)
+			if col > 0 {
+				style = style.Align(lipgloss.Right)
+			}
+			switch {
+			case row == table.HeaderRow:
+				return style.Inherit(faint)
+			case col == 0:
+				return style
+			case cells[row][col] == "·" || col == 1:
+				return style.Inherit(faint)
+			}
+			return style.Inherit(attention)
+		})
+
+	var b strings.Builder
+	for line := range strings.SplitSeq(grid.String(), "\n") {
+		fmt.Fprintf(&b, "  %s\n", line)
+	}
+	return b.String()
+}
+
+// renderOnlyThere names what the remote holds that you never planted. It is not
+// owed a decision -- harvest leaves it alone -- but it is worth knowing about.
+func renderOnlyThere(remote string, rows []Row, width int) string {
+	nameW := 0
+	for _, r := range rows {
+		nameW = max(nameW, len([]rune(r.Name)))
+	}
+	nameW = min(nameW, max(width-24, len("area")))
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "  %s\n", ruleStyle.Render("only on "+remote+", never planted"))
+	for _, r := range rows {
+		what := plural(r.Left, "file")
+		if r.RemoteRepo {
+			what = "git repository"
+		}
+		fmt.Fprintf(&b, "    %-*s  %s\n", nameW, clip(r.Name, nameW), what)
+	}
+	return b.String()
+}
+
+// plural is a count with its noun, "1 file" or "2 files".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// count is a number in the grid; nothing is a faint dot rather than a zero, so
+// the figures that are there stand out.
+func count(n int) string {
+	if n == 0 {
+		return "·"
+	}
+	return fmt.Sprint(n)
+}
+
+// clip cuts a name to fit, marking the cut.
+func clip(name string, width int) string {
+	runes := []rune(name)
+	if len(runes) <= width {
+		return name
+	}
+	return string(runes[:width-1]) + "…"
 }

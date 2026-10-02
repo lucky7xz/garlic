@@ -192,3 +192,24 @@ func TestRepoAreasAreExcludedFromTheFileComparison(t *testing.T) {
 		t.Error("a plain folder beside a repository was dropped too")
 	}
 }
+
+// A repository that exists only over there has nowhere for a fetch to land, so
+// it is told apart from one that was planted.
+func TestSplitRepos(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "garlic", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "plain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bulb := domain.BoardOptions{Name: "scripts", Path: dir}
+
+	planted, remoteOnly := splitRepos(bulb, []string{"garlic", "hyprnix", "plain"})
+	if len(planted) != 1 || planted[0] != "garlic" {
+		t.Errorf("planted = %v, want [garlic]", planted)
+	}
+	if len(remoteOnly) != 2 || remoteOnly[0] != "hyprnix" || remoteOnly[1] != "plain" {
+		t.Errorf("remoteOnly = %v, want [hyprnix plain]", remoteOnly)
+	}
+}
