@@ -52,16 +52,11 @@ func repoAreas(census Census, addr Address, bulb domain.BoardOptions) []string {
 			continue
 		}
 		parts := strings.Split(rel, "/")
-		if len(parts) < 3 || seen[parts[1]] {
+		if len(parts) < 3 || parts[2] != ".git" || seen[parts[1]] {
 			continue
 		}
-		for _, segment := range parts[2:] {
-			if segment == ".git" {
-				seen[parts[1]] = true
-				out = append(out, parts[1])
-				break
-			}
-		}
+		seen[parts[1]] = true
+		out = append(out, parts[1])
 	}
 	sort.Strings(out)
 	return out

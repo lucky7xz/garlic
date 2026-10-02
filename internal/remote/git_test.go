@@ -160,6 +160,21 @@ func TestRepoAreas(t *testing.T) {
 	}
 }
 
+// A folder is a repository only when the .git sits directly in it. Submodules
+// and nested clones carry their own .git deeper down; counting those made
+// harvest ask git about a folder that has no repository of its own.
+func TestRepoAreasIgnoresNestedRepositories(t *testing.T) {
+	semi := domain.BoardOptions{Name: "scripts", Extension: ".clove.md", WholeFolder: true}
+	census := Census{
+		"scripts/site/todo.clove.md":    "A",
+		"scripts/site/theme/.git":       "B",
+		"scripts/site/plugin/.git/HEAD": "C",
+	}
+	if got := repoAreas(census, Address{Bulb: "scripts"}, semi); len(got) != 0 {
+		t.Errorf("repoAreas = %v, want none: only submodules hold a .git", got)
+	}
+}
+
 // The repo folders drop out of the file comparison, so their working trees are
 // never copied home alongside the commits.
 func TestRepoAreasAreExcludedFromTheFileComparison(t *testing.T) {
