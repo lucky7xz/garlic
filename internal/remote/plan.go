@@ -269,11 +269,13 @@ type Plan struct {
 	Blocked   []string // plant: the agent has touched it, so it is not overwritten
 	LocalGone []string // you deleted it locally; the remote copy is left alone
 	Still     []string // harvest: planted and unchanged on both sides; nothing to do
+	Repos     []string // a repository over there you never planted, as bulb/area
 }
 
 func (p Plan) Empty() bool {
 	return len(p.Take) == 0 && len(p.Park) == 0 && len(p.Push) == 0 &&
-		len(p.Left) == 0 && len(p.Gone) == 0 && len(p.Blocked) == 0 && len(p.LocalGone) == 0
+		len(p.Left) == 0 && len(p.Gone) == 0 && len(p.Blocked) == 0 && len(p.LocalGone) == 0 &&
+		len(p.Repos) == 0
 }
 
 // With is both plans' paths together, for a report that spans several bulbs.
@@ -287,6 +289,7 @@ func (p Plan) With(q Plan) Plan {
 		Blocked:   slices.Concat(p.Blocked, q.Blocked),
 		LocalGone: slices.Concat(p.LocalGone, q.LocalGone),
 		Still:     slices.Concat(p.Still, q.Still),
+		Repos:     slices.Concat(p.Repos, q.Repos),
 	}
 }
 

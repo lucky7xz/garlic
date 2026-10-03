@@ -1,3 +1,4 @@
+// The documented fallback install path (see README); same binary as ../../main.go.
 package main
 
 import (

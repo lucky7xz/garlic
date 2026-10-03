@@ -340,17 +340,16 @@ func TestSummaryGridFitsTheTerminal(t *testing.T) {
 func TestFoldLeft(t *testing.T) {
 	rels := []string{
 		"scripts/tests/a.txt", "scripts/tests/b/c.txt",
-		"scripts/hyprnix/.git",
 		"epics/bio/README.md",
 		"scripts/loose.md",
 	}
-	got := foldLeft(rels, "")
+	got := foldLeft(rels, []string{"scripts/hyprnix"}, "")
 	want := []string{"scripts/loose.md", "epics/bio/ (1 file)", "scripts/hyprnix/ (git repository)", "scripts/tests/ (2 files)"}
 	if !slices.Equal(got, want) {
 		t.Errorf("foldLeft = %q, want %q", got, want)
 	}
 
-	got = foldLeft([]string{"scripts/tests/a.txt", "scripts/tests/b/c.txt"}, "scripts/tests")
+	got = foldLeft([]string{"scripts/tests/a.txt", "scripts/tests/b/c.txt"}, nil, "scripts/tests")
 	if !slices.Equal(got, []string{"scripts/tests/a.txt", "scripts/tests/b/c.txt"}) {
 		t.Errorf("a named folder should list its files, got %q", got)
 	}

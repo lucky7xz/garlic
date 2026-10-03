@@ -511,10 +511,8 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) err
 			continue
 		}
 		// A repository you never planted is reported with the rest of what sits
-		// over there unplanted, by its .git -- the report counts it as a repo.
-		for _, name := range remoteOnlyNames {
-			p.Left = append(p.Left, name+"/.git")
-		}
+		// over there unplanted.
+		p.Repos = remoteOnlyNames
 		whole = whole.With(p)
 		onlyRepos = onlyRepos && len(repos) > 0
 	}

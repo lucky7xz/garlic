@@ -138,17 +138,20 @@ func renderReportAt(verb, target, where string, p Plan, width int) string {
 	header := reportHeader(verb, target, where)
 	fmt.Fprintf(&b, "%s\n%s\n", header, rule(lipgloss.Width(header), width))
 
+	// Each bucket is the names it shows and the count its heading gives. What
+	// nobody planted is folded per folder, so those two differ.
 	buckets := []struct {
 		key   string
 		paths []string
+		count int
 	}{
-		{"Take", p.Take},
-		{"Push", p.Push},
-		{"Park", p.Park},
-		{"Blocked", p.Blocked},
-		{"Left", p.Left},
-		{"Gone", p.Gone},
-		{"LocalGone", p.LocalGone},
+		{"Take", p.Take, len(p.Take)},
+		{"Push", p.Push, len(p.Push)},
+		{"Park", p.Park, len(p.Park)},
+		{"Blocked", p.Blocked, len(p.Blocked)},
+		{"Left", foldLeft(p.Left, p.Repos, target), len(p.Left) + len(p.Repos)},
+		{"Gone", p.Gone, len(p.Gone)},
+		{"LocalGone", p.LocalGone, len(p.LocalGone)},
 	}
 
 	// Whether to split by bulb is decided once, for the whole report: a shape
@@ -174,10 +177,7 @@ func renderReportAt(verb, target, where string, p Plan, width int) string {
 		}
 		empty = false
 
-		heading := fmt.Sprintf("%s %s (%d)", marks[bucket.key], label, len(bucket.paths))
-		if bucket.key == "Left" {
-			bucket.paths = foldLeft(bucket.paths, target)
-		}
+		heading := fmt.Sprintf("%s %s (%d)", marks[bucket.key], label, bucket.count)
 		fmt.Fprintf(&b, "\n  %s\n", headingStyles[bucket.key].Render(heading))
 		if split {
 			b.WriteString(byBulb(bucket.paths, width))
@@ -250,16 +250,17 @@ func renderSynced(areas []string, width int) string {
 // none of it is owed a decision, and a folder of test data would otherwise
 // bury the rest of the report. Naming the folder lists its files. A repository
 // is always one line.
-func foldLeft(rels []string, target string) []string {
+func foldLeft(rels, repos []string, target string) []string {
 	areaNamed := strings.Contains(target, "/")
 	counts := map[string]int{}
-	repos := map[string]bool{}
+	isRepo := map[string]bool{}
+	for _, area := range repos {
+		isRepo[area] = true
+	}
 	var out []string
 	for _, rel := range rels {
 		parts := strings.Split(rel, "/")
 		switch {
-		case len(parts) == 3 && parts[2] == ".git":
-			repos[parts[0]+"/"+parts[1]] = true
 		case len(parts) < 3 || areaNamed:
 			out = append(out, rel)
 		default:
@@ -267,7 +268,7 @@ func foldLeft(rels []string, target string) []string {
 		}
 	}
 	areas := slices.Sorted(maps.Keys(counts))
-	for area := range repos {
+	for _, area := range repos {
 		if counts[area] == 0 {
 			areas = append(areas, area)
 		}
@@ -275,7 +276,7 @@ func foldLeft(rels []string, target string) []string {
 	slices.Sort(areas)
 	for _, area := range areas {
 		what := plural(counts[area], "file")
-		if repos[area] {
+		if isRepo[area] {
 			what = "git repository"
 		}
 		out = append(out, fmt.Sprintf("%s/ (%s)", area, what))
