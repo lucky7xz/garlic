@@ -358,7 +358,7 @@ func TestFoldLeft(t *testing.T) {
 func TestReportSpanningBulbsFoldsWhatNobodyPlanted(t *testing.T) {
 	p := Plan{Take: []string{"scripts/app/main.go"}}.With(Plan{Left: []string{"epics/bio/a.md", "epics/bio/b.md"}})
 	got := renderReportAt("status", "", "host:/root", p, 80)
-	for _, want := range []string{"(everything)", "bio/ (2 files)", "app/main.go", "in nothing you planted (2)"} {
+	for _, want := range []string{"(everything)", "bio/ (2 files)", "app/main.go", "only on remote, never planted (2)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report missing %q:\n%s", want, got)
 		}

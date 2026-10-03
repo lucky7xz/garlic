@@ -32,7 +32,7 @@ var labels = map[string]map[string]string{
 	"status": {
 		"Take":      "waiting to be collected",
 		"Park":      "changed on both sides",
-		"Left":      "on remote, in nothing you planted",
+		"Left":      "only on remote, never planted",
 		"Gone":      "removed on remote",
 		"Push":      "changed here (plant sends these)",
 		"Blocked":   "changed by the agent",

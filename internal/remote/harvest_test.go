@@ -263,12 +263,17 @@ func TestHarvestFetchesAPlantedRepo(t *testing.T) {
 
 	w.plant(app, true)
 
+	// The repo's files are git's: status never calls the area in sync.
+	if all := w.status(Address{}, false); strings.Contains(all, "in sync") {
+		t.Errorf("a planted repo was called in sync:\n%s", all)
+	}
+
 	agentDir := filepath.Join(w.remote, "scripts", "app")
 	write(t, filepath.Join(agentDir, "main.go"), "package main // agent\n")
 	git(agentDir, "commit", "-q", "-am", "agent work")
 
 	got := w.harvest(app)
-	mustContain(t, got, "a git repository", "1 commits", "agent work")
+	mustContain(t, got, "a git repository", "1 commit\n", "agent work")
 	git(appDir, "rev-parse", "--verify", "-q", "refs/remotes/box/garlic")
 	if s := w.readLocal("scripts/app/main.go"); s != "package main\n" {
 		t.Errorf("a fetch must not touch your files, main.go = %q", s)

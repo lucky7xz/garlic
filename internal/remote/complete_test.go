@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -271,4 +272,18 @@ func TestOfferCompletion(t *testing.T) {
 			t.Errorf("wrote something other than the completion script:\n%s", got)
 		}
 	})
+}
+
+// A flag settles nothing: after it, tab still offers the address.
+func TestCompleteSkipsFlags(t *testing.T) {
+	bulb := semiBulb(t)
+	cfg := domain.Config{SemiBulbs: []domain.BulbConfig{{Path: bulb.Path, Statuses: bulb.Statuses}}, Remotes: []domain.Remote{{Name: "box"}}}
+	for _, words := range [][]string{{"status", "--all", ""}, {"plant", "--git", "scr"}} {
+		if got := Complete(cfg, words); !slices.Equal(got, []string{"scripts/"}) {
+			t.Errorf("Complete(%q) = %q, want [scripts/]", words, got)
+		}
+	}
+	if got := Complete(cfg, []string{"plant", "scripts/garlic", "--git", ""}); !slices.Equal(got, []string{"@box"}) {
+		t.Errorf("after an address and a flag, want the remote, got %q", got)
+	}
 }

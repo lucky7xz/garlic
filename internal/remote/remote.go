@@ -128,7 +128,7 @@ func wipe(cfg domain.Config, c *conn, addr Address) error {
 		return err
 	}
 
-	fmt.Printf("wiped %d files from %s on %s\n", len(doomed), target(addr), c.Describe())
+	fmt.Printf("wiped %s from %s on %s\n", plural(len(doomed), "file"), target(addr), c.Describe())
 	return nil
 }
 
@@ -512,7 +512,10 @@ func reckonBulb(c *conn, bulb domain.BoardOptions, addr Address, base Baseline, 
 		skip[bulb.Name+"/"+area+"/"] = true
 	}
 
-	s.plan, s.taken = reckon(bulb, s.here, base.Hashes, visible(remote, skip), visible(all, skip))
+	// A repository's planted files are git's, so the manifest skips them too;
+	// left in, they would read as unchanged and call the repo in sync.
+	planted := Manifest(visible(Census(base.Hashes), skip))
+	s.plan, s.taken = reckon(bulb, s.here, planted, visible(remote, skip), visible(all, skip))
 
 	// Harvest compares hidden projects like any other -- it has to, or it
 	// could never ask whether you still want their changes.
@@ -608,7 +611,7 @@ func harvestRepo(c *conn, bulb domain.BoardOptions, addr Address, apply bool) er
 	if len(commits) == 0 {
 		fmt.Printf("  no commits you do not already have\n")
 	} else {
-		fmt.Printf("\n  %d commits\n", len(commits))
+		fmt.Printf("\n  %s\n", plural(len(commits), "commit"))
 		for _, line := range commits {
 			fmt.Printf("    %s\n", line)
 		}
@@ -626,7 +629,7 @@ func reportDirty(dirty []string) {
 	if len(dirty) == 0 {
 		return
 	}
-	fmt.Printf("\n  %d files are uncommitted over there, so no fetch can bring them:\n", len(dirty))
+	fmt.Printf("\n  %s uncommitted over there; a fetch only brings commits:\n", plural(len(dirty), "file"))
 	for i, rel := range dirty {
 		if i == 5 {
 			fmt.Printf("    ... and %d more\n", len(dirty)-i)

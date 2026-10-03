@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,7 +53,9 @@ func Complete(cfg domain.Config, words []string) []string {
 	}
 
 	// An address is settled once a word sits between the verb and the cursor.
-	if len(settled) > 1 {
+	// Flags can go anywhere, so they settle nothing.
+	typed := slices.DeleteFunc(slices.Clone(settled[1:]), func(w string) bool { return strings.HasPrefix(w, "--") })
+	if len(typed) > 0 {
 		return matching(partial, at(remoteNames(cfg)))
 	}
 	return matching(partial, addresses(cfg, partial))
