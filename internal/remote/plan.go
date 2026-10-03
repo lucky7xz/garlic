@@ -3,6 +3,7 @@ package remote
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -278,14 +279,14 @@ func (p Plan) Empty() bool {
 // With is both plans' paths together, for a report that spans several bulbs.
 func (p Plan) With(q Plan) Plan {
 	return Plan{
-		Take:      append(p.Take, q.Take...),
-		Park:      append(p.Park, q.Park...),
-		Push:      append(p.Push, q.Push...),
-		Left:      append(p.Left, q.Left...),
-		Gone:      append(p.Gone, q.Gone...),
-		Blocked:   append(p.Blocked, q.Blocked...),
-		LocalGone: append(p.LocalGone, q.LocalGone...),
-		Still:     append(p.Still, q.Still...),
+		Take:      slices.Concat(p.Take, q.Take),
+		Park:      slices.Concat(p.Park, q.Park),
+		Push:      slices.Concat(p.Push, q.Push),
+		Left:      slices.Concat(p.Left, q.Left),
+		Gone:      slices.Concat(p.Gone, q.Gone),
+		Blocked:   slices.Concat(p.Blocked, q.Blocked),
+		LocalGone: slices.Concat(p.LocalGone, q.LocalGone),
+		Still:     slices.Concat(p.Still, q.Still),
 	}
 }
 
