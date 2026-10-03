@@ -111,6 +111,9 @@ func hashFile(p string) (string, error) {
 type conn struct {
 	remote domain.Remote
 	root   string
+	// shell runs a script on the far side. nil means ssh; tests set sh, so a
+	// temp directory can stand in for the remote.
+	shell func(script string, stdin io.Reader) ([]byte, error)
 }
 
 func dial(r domain.Remote) (*conn, error) {
@@ -146,7 +149,19 @@ func sshRun(r domain.Remote, script string, stdin io.Reader) ([]byte, error) {
 }
 
 func (c *conn) run(script string, stdin io.Reader) ([]byte, error) {
+	if c.shell != nil {
+		return c.shell(script, stdin)
+	}
 	return sshRun(c.remote, script, stdin)
+}
+
+// far names a path on the remote the way rsync and git want it. An empty host
+// is this machine, which only tests use.
+func (c *conn) far(p string) string {
+	if c.remote.Host == "" {
+		return p
+	}
+	return c.remote.Host + ":" + p
 }
 
 // census hashes the remote in one round trip. With no dirs it hashes the whole
@@ -299,12 +314,12 @@ func (c *conn) push(bulb domain.BoardOptions, rels []string) error {
 	if _, err := c.run("mkdir -p "+quote(bulbRoot), nil); err != nil {
 		return err
 	}
-	return c.rsync("sending", rels, bulb.Path+"/", c.remote.Host+":"+bulbRoot+"/")
+	return c.rsync("sending", rels, bulb.Path+"/", c.far(bulbRoot+"/"))
 }
 
 // pull is the same transfer with the ends swapped.
 func (c *conn) pull(bulb domain.BoardOptions, rels []string) error {
-	src := c.remote.Host + ":" + path.Join(c.root, bulb.Name) + "/"
+	src := c.far(path.Join(c.root, bulb.Name) + "/")
 	return c.rsync("receiving", rels, src, bulb.Path+"/")
 }
 
@@ -360,7 +375,7 @@ func (c *conn) fetchOne(rel, localDest string) error {
 		return err
 	}
 
-	args := append(rsyncArgs(c.remote), c.remote.Host+":"+path.Join(c.root, rel), localDest)
+	args := append(rsyncArgs(c.remote), c.far(path.Join(c.root, rel)), localDest)
 
 	cmd := exec.Command("rsync", args...)
 	var errs bytes.Buffer

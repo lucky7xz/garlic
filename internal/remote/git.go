@@ -118,7 +118,7 @@ func (c *conn) uncommitted(addr Address) ([]string, error) {
 // touches nothing in the worktree -- which is exactly harvest's own stance:
 // carry it across, leave the decision.
 func (c *conn) fetch(local string, addr Address, remote string) error {
-	url := c.remote.Host + ":" + c.gitDir(addr)
+	url := c.far(c.gitDir(addr))
 	refspec := "+" + gitBranch(remote) + ":" + trackingRef(remote)
 
 	cmd := exec.Command("git", "-C", local, "fetch", url, refspec)
