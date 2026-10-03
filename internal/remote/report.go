@@ -2,6 +2,7 @@ package remote
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -174,6 +175,9 @@ func renderReportAt(verb, target, where string, p Plan, width int) string {
 		empty = false
 
 		heading := fmt.Sprintf("%s %s (%d)", marks[bucket.key], label, len(bucket.paths))
+		if bucket.key == "Left" {
+			bucket.paths = foldLeft(bucket.paths, target)
+		}
 		fmt.Fprintf(&b, "\n  %s\n", headingStyles[bucket.key].Render(heading))
 		if split {
 			b.WriteString(byBulb(bucket.paths, width))
@@ -188,6 +192,43 @@ func renderReportAt(verb, target, where string, p Plan, width int) string {
 
 	b.WriteString(rule(lipgloss.Width(header), width) + "\n")
 	return b.String()
+}
+
+// foldLeft counts what nobody planted per folder rather than naming every file:
+// none of it is owed a decision, and a folder of test data would otherwise
+// bury the rest of the report. Naming the folder lists its files. A repository
+// is always one line.
+func foldLeft(rels []string, target string) []string {
+	areaNamed := strings.Contains(target, "/")
+	counts := map[string]int{}
+	repos := map[string]bool{}
+	var out []string
+	for _, rel := range rels {
+		parts := strings.Split(rel, "/")
+		switch {
+		case len(parts) == 3 && parts[2] == ".git":
+			repos[parts[0]+"/"+parts[1]] = true
+		case len(parts) < 3 || areaNamed:
+			out = append(out, rel)
+		default:
+			counts[parts[0]+"/"+parts[1]]++
+		}
+	}
+	areas := slices.Sorted(maps.Keys(counts))
+	for area := range repos {
+		if counts[area] == 0 {
+			areas = append(areas, area)
+		}
+	}
+	slices.Sort(areas)
+	for _, area := range areas {
+		what := plural(counts[area], "file")
+		if repos[area] {
+			what = "git repository"
+		}
+		out = append(out, fmt.Sprintf("%s/ (%s)", area, what))
+	}
+	return out
 }
 
 // byBulb lays one bucket out under a heading per bulb. Only a report of the

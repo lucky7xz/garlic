@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -331,5 +332,39 @@ func TestSummaryGridFitsTheTerminal(t *testing.T) {
 				t.Errorf("width %d: missing %q:\n%s", width, want, got)
 			}
 		}
+	}
+}
+
+// Files nobody planted are counted per folder unless the address names that
+// folder; a repository is always one line.
+func TestFoldLeft(t *testing.T) {
+	rels := []string{
+		"scripts/tests/a.txt", "scripts/tests/b/c.txt",
+		"scripts/hyprnix/.git",
+		"epics/bio/README.md",
+		"scripts/loose.md",
+	}
+	got := foldLeft(rels, "")
+	want := []string{"scripts/loose.md", "epics/bio/ (1 file)", "scripts/hyprnix/ (git repository)", "scripts/tests/ (2 files)"}
+	if !slices.Equal(got, want) {
+		t.Errorf("foldLeft = %q, want %q", got, want)
+	}
+
+	got = foldLeft([]string{"scripts/tests/a.txt", "scripts/tests/b/c.txt"}, "scripts/tests")
+	if !slices.Equal(got, []string{"scripts/tests/a.txt", "scripts/tests/b/c.txt"}) {
+		t.Errorf("a named folder should list its files, got %q", got)
+	}
+}
+
+func TestReportSpanningBulbsFoldsWhatNobodyPlanted(t *testing.T) {
+	p := Plan{Take: []string{"scripts/app/main.go"}}.With(Plan{Left: []string{"epics/bio/a.md", "epics/bio/b.md"}})
+	got := renderReportAt("status", "", "host:/root", p, 80)
+	for _, want := range []string{"(everything)", "bio/ (2 files)", "app/main.go", "in nothing you planted (2)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, garlicMark) != 1 {
+		t.Errorf("want one report for the whole run:\n%s", got)
 	}
 }

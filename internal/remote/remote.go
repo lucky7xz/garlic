@@ -410,6 +410,8 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) err
 	}
 
 	var rows []Row
+	var whole Plan
+	onlyRepos := true
 	for _, bulb := range opts {
 		// With no address, each bulb is reckoned against its own slice of the
 		// root. A bulb with no manifest needs no special case: its baseline is
@@ -442,11 +444,7 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) err
 		var repoNames, remoteOnlyNames []string
 		for _, area := range remoteOnly {
 			name := bulb.Name + "/" + area
-			if overview {
-				remoteOnlyNames = append(remoteOnlyNames, name)
-			} else {
-				fmt.Printf("%s is a repository on %s you have not planted — nothing to harvest\n", name, c.remote.Name)
-			}
+			remoteOnlyNames = append(remoteOnlyNames, name)
 			skip[name+"/"] = true
 		}
 		for _, area := range repos {
@@ -512,11 +510,19 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) err
 			rows = append(rows, summarize(p, Manifest(scope(Census(base.Hashes), here, bulb)), repoNames, remoteOnlyNames)...)
 			continue
 		}
-		// A bulb of nothing but repositories has already said everything it
-		// has to say; an empty file report under it would be noise.
-		if len(repos)+len(remoteOnly) == 0 || !p.Empty() {
-			report(verbLabel(apply), here.String(), c.Describe(), p)
+		// A repository you never planted is reported with the rest of what sits
+		// over there unplanted, by its .git -- the report counts it as a repo.
+		for _, name := range remoteOnlyNames {
+			p.Left = append(p.Left, name+"/.git")
 		}
+		whole = whole.With(p)
+		onlyRepos = onlyRepos && len(repos) > 0
+	}
+	// One report for the whole run, split by bulb when it spans several. A run
+	// of nothing but planted repositories has already said everything it has to
+	// say; an empty file report under it would be noise.
+	if !overview && (!onlyRepos || !whole.Empty()) {
+		report(verbLabel(apply), addr.String(), c.Describe(), whole)
 	}
 	if overview {
 		fmt.Print(renderSummary(verbLabel(apply), addr.String(), c.Describe(), c.remote.Name, rows, terminalWidth()))

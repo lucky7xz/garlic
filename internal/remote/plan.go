@@ -274,6 +274,19 @@ func (p Plan) Empty() bool {
 		len(p.Left) == 0 && len(p.Gone) == 0 && len(p.Blocked) == 0 && len(p.LocalGone) == 0
 }
 
+// With is both plans' paths together, for a report that spans several bulbs.
+func (p Plan) With(q Plan) Plan {
+	return Plan{
+		Take:      append(p.Take, q.Take...),
+		Park:      append(p.Park, q.Park...),
+		Push:      append(p.Push, q.Push...),
+		Left:      append(p.Left, q.Left...),
+		Gone:      append(p.Gone, q.Gone...),
+		Blocked:   append(p.Blocked, q.Blocked...),
+		LocalGone: append(p.LocalGone, q.LocalGone...),
+	}
+}
+
 // HarvestPlan collects the agent's work. It never deletes and never merges:
 // a file you also changed is parked, not overwritten.
 func HarvestPlan(moves map[string]Movement, visible func(string) bool) Plan {
