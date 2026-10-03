@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -383,6 +384,9 @@ func plant(cfg domain.Config, c *conn, addr Address, withGit bool) error {
 // harvest collects what the agent produced. With apply false it is `status`:
 // the same reckoning, printed and not acted on. With overview it prints counts
 // per area, not names.
+//
+// Every bulb is reckoned before any is acted on. Reckoning only reads, so if
+// one bulb cannot be read, nothing has been collected yet.
 func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) error {
 	found, err := c.readManifests()
 	if err != nil {
@@ -409,123 +413,165 @@ func harvest(cfg domain.Config, c *conn, addr Address, apply, overview bool) err
 		return err
 	}
 
-	var rows []Row
-	var whole Plan
-	onlyRepos := true
+	states := make([]bulbState, 0, len(opts))
 	for _, bulb := range opts {
-		// With no address, each bulb is reckoned against its own slice of the
-		// root. A bulb with no manifest needs no special case: its baseline is
-		// empty, so nothing there was planted and everything reads as left alone.
-		here := addr
-		if here.Bulb == "" {
-			here.Bulb = bulb.Name
-		}
-		base := found[bulb.Name]
-
-		all, err := bulbCensus(bulb, here)
+		s, err := reckonBulb(c, bulb, addr, found[bulb.Name], remote)
 		if err != nil {
 			return err
 		}
+		states = append(states, s)
+	}
 
-		// Only an address the user actually typed can be a typo. Without one,
-		// each bulb is simply reckoned against its own slice of the root, and
-		// having nothing there is an ordinary answer.
-		if addr.Area != "" && !addressNames(here, bulb, all, Census(base.Hashes), remote) {
-			return fmt.Errorf("nothing at %q — not on the board here, not in the manifest, not on %s",
-				here.String(), c.Describe())
+	if overview {
+		var rows []Row
+		for _, s := range states {
+			planted := Manifest(scope(Census(s.base.Hashes), s.here, s.bulb))
+			rows = append(rows, summarize(s.plan, planted, s.repoNames(), s.remoteOnly)...)
 		}
+		fmt.Print(renderSummary(verbLabel(apply), addr.String(), c.Describe(), c.remote.Name, rows, terminalWidth()))
+		return nil
+	}
 
-		// A repository is git's to move: copying its working tree home would
-		// flatten every commit into one and then race with the merge you would
-		// have to do anyway. Decided per folder, because a bulb is a shelf --
-		// one folder can be a repo and its neighbour plain files.
-		repos, remoteOnly := splitRepos(bulb, repoAreas(remote, here, bulb))
-		skip := map[string]bool{}
-		var repoNames, remoteOnlyNames []string
-		for _, area := range remoteOnly {
-			name := bulb.Name + "/" + area
-			remoteOnlyNames = append(remoteOnlyNames, name)
-			skip[name+"/"] = true
+	var whole Plan
+	onlyRepos := true
+	for i := range states {
+		s := &states[i]
+		if err := act(c, s, apply); err != nil {
+			return err
 		}
-		for _, area := range repos {
-			at := here
-			at.Area = area
-			if overview {
-				repoNames = append(repoNames, bulb.Name+"/"+area)
-			} else if err := harvestRepo(c, bulb, at, apply); err != nil {
-				return err
-			}
-			skip[bulb.Name+"/"+area+"/"] = true
-		}
-
-		p, taken := reckon(bulb, here, base.Hashes, visible(remote, skip), visible(all, skip))
-
-		// Harvest compares hidden projects like any other -- it has to, or it
-		// could never ask whether you still want their changes.
-		hidden := hiddenUnder(bulb)
-		var setAside []string
-		for _, rel := range p.Take {
-			if isHidden(rel, hidden) {
-				setAside = append(setAside, rel)
-			}
-		}
-
-		// status changes nothing, so it names them and asks nothing.
-		takeHidden := false
-		if len(setAside) > 0 && !overview {
-			fmt.Print(renderSetAside(setAside))
-			if apply {
-				takeHidden = confirm(os.Stdout, os.Stdin,
-					[]gate{{prompt: "still harvest them? [y/N] "}})
-				if !takeHidden {
-					p = withoutTakes(p, setAside)
-				}
-			}
-		}
-
-		if apply {
-			if err := collect(c, bulb, p); err != nil {
-				return err
-			}
-			// The agent's copy never carried the marker -- you hid yours after
-			// planting -- so collecting it would return the project to the
-			// visible board without saying so.
-			if takeHidden {
-				if err := rehide(bulb, setAside); err != nil {
-					return err
-				}
-			}
-			// Parking advances the baseline as much as collecting does. The
-			// agent's version is now in your resource folder, so the conflict
-			// has been handed over; leaving the baseline behind would deadlock
-			// the file, since plant refuses to push while the remote has moved.
-			for _, rel := range append(p.Take, p.Park...) {
-				base.Hashes[rel] = taken[rel]
-			}
-			if err := c.writeManifest(bulb.Name, base); err != nil {
-				return err
-			}
-		}
-		if overview {
-			rows = append(rows, summarize(p, Manifest(scope(Census(base.Hashes), here, bulb)), repoNames, remoteOnlyNames)...)
-			continue
-		}
-		// A repository you never planted is reported with the rest of what sits
-		// over there unplanted.
-		p.Repos = remoteOnlyNames
-		whole = whole.With(p)
-		onlyRepos = onlyRepos && len(repos) > 0
+		// A repository you never planted is reported with the rest of what
+		// sits over there unplanted.
+		s.plan.Repos = s.remoteOnly
+		whole = whole.With(s.plan)
+		onlyRepos = onlyRepos && len(s.repos) > 0
 	}
 	// One report for the whole run, split by bulb when it spans several. A run
 	// of nothing but planted repositories has already said everything it has to
 	// say; an empty file report under it would be noise.
-	if !overview && (!onlyRepos || !whole.Empty()) {
+	if !onlyRepos || !whole.Empty() {
 		report(verbLabel(apply), addr.String(), c.Describe(), whole)
 	}
-	if overview {
-		fmt.Print(renderSummary(verbLabel(apply), addr.String(), c.Describe(), c.remote.Name, rows, terminalWidth()))
-	}
 	return nil
+}
+
+// bulbState is one bulb reckoned: what moved since planting, and the
+// repositories in it. Reckoning reads both sides and changes nothing.
+type bulbState struct {
+	bulb       domain.BoardOptions
+	here       Address  // the address, narrowed to this bulb
+	base       Baseline // its manifest
+	plan       Plan
+	taken      Census   // the remote's hashes, for advancing the baseline
+	repos      []string // areas holding a repository you planted
+	remoteOnly []string // bulb/area of each repository you never planted
+	setAside   []string // hidden projects the agent changed
+}
+
+func (s bulbState) repoNames() []string {
+	names := make([]string, 0, len(s.repos))
+	for _, area := range s.repos {
+		names = append(names, s.bulb.Name+"/"+area)
+	}
+	return names
+}
+
+// reckonBulb works out what moved in one bulb since it was planted.
+func reckonBulb(c *conn, bulb domain.BoardOptions, addr Address, base Baseline, remote Census) (bulbState, error) {
+	// With no address, each bulb is reckoned against its own slice of the
+	// root. A bulb with no manifest needs no special case: its baseline is
+	// empty, so nothing there was planted and everything reads as left alone.
+	s := bulbState{bulb: bulb, here: addr, base: base}
+	if s.here.Bulb == "" {
+		s.here.Bulb = bulb.Name
+	}
+
+	all, err := bulbCensus(bulb, s.here)
+	if err != nil {
+		return s, err
+	}
+
+	// Only an address the user actually typed can be a typo. Without one,
+	// each bulb is simply reckoned against its own slice of the root, and
+	// having nothing there is an ordinary answer.
+	if addr.Area != "" && !addressNames(s.here, bulb, all, Census(base.Hashes), remote) {
+		return s, fmt.Errorf("nothing at %q — not on the board here, not in the manifest, not on %s",
+			s.here.String(), c.Describe())
+	}
+
+	// A repository is git's to move: copying its working tree home would
+	// flatten every commit into one and then race with the merge you would
+	// have to do anyway. Decided per folder, because a bulb is a shelf --
+	// one folder can be a repo and its neighbour plain files.
+	var remoteOnly []string
+	s.repos, remoteOnly = splitRepos(bulb, repoAreas(remote, s.here, bulb))
+	skip := map[string]bool{}
+	for _, area := range remoteOnly {
+		s.remoteOnly = append(s.remoteOnly, bulb.Name+"/"+area)
+	}
+	for _, area := range append(slices.Clone(s.repos), remoteOnly...) {
+		skip[bulb.Name+"/"+area+"/"] = true
+	}
+
+	s.plan, s.taken = reckon(bulb, s.here, base.Hashes, visible(remote, skip), visible(all, skip))
+
+	// Harvest compares hidden projects like any other -- it has to, or it
+	// could never ask whether you still want their changes.
+	hidden := hiddenUnder(bulb)
+	for _, rel := range s.plan.Take {
+		if isHidden(rel, hidden) {
+			s.setAside = append(s.setAside, rel)
+		}
+	}
+	return s, nil
+}
+
+// act carries one reckoned bulb out: its repositories fetched, the question
+// about hidden projects asked, its files collected and its baseline advanced.
+// With apply false it is status, and only says what it would do.
+func act(c *conn, s *bulbState, apply bool) error {
+	for _, area := range s.repos {
+		at := s.here
+		at.Area = area
+		if err := harvestRepo(c, s.bulb, at, apply); err != nil {
+			return err
+		}
+	}
+
+	// status changes nothing, so it names them and asks nothing.
+	takeHidden := false
+	if len(s.setAside) > 0 {
+		fmt.Print(renderSetAside(s.setAside))
+		if apply {
+			takeHidden = confirm(os.Stdout, os.Stdin,
+				[]gate{{prompt: "still harvest them? [y/N] "}})
+			if !takeHidden {
+				s.plan = withoutTakes(s.plan, s.setAside)
+			}
+		}
+	}
+
+	if !apply {
+		return nil
+	}
+	if err := collect(c, s.bulb, s.plan); err != nil {
+		return err
+	}
+	// The agent's copy never carried the marker -- you hid yours after
+	// planting -- so collecting it would return the project to the visible
+	// board without saying so.
+	if takeHidden {
+		if err := rehide(s.bulb, s.setAside); err != nil {
+			return err
+		}
+	}
+	// Parking advances the baseline as much as collecting does. The agent's
+	// version is now in your resource folder, so the conflict has been handed
+	// over; leaving the baseline behind would deadlock the file, since plant
+	// refuses to push while the remote has moved.
+	for _, rel := range append(s.plan.Take, s.plan.Park...) {
+		s.base.Hashes[rel] = s.taken[rel]
+	}
+	return c.writeManifest(s.bulb.Name, s.base)
 }
 
 // harvestRepo is harvest for a git repository: fetch the branch the agent works
