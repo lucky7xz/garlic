@@ -186,11 +186,63 @@ func renderReportAt(verb, target, where string, p Plan, width int) string {
 		b.WriteString(columns(shorten(bucket.paths, target), reportIndent, width))
 	}
 
+	if synced := syncedAreas(p); len(synced) > 0 {
+		empty = false
+		b.WriteString("\n" + renderSynced(shorten(synced, target), width))
+	}
 	if empty {
 		b.WriteString("\n  nothing to do\n")
 	}
 
 	b.WriteString(rule(lipgloss.Width(header), width) + "\n")
+	return b.String()
+}
+
+// syncedAreas is the planted areas where nothing moved on either side. An area
+// with even one changed file is not in sync, whatever its other files say.
+func syncedAreas(p Plan) []string {
+	moved := map[string]bool{}
+	for _, rels := range [][]string{p.Take, p.Park, p.Push, p.Gone, p.Blocked, p.LocalGone} {
+		for _, rel := range rels {
+			moved[areaOf(rel)] = true
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, rel := range p.Still {
+		if area := areaOf(rel); !moved[area] && !seen[area] {
+			seen[area] = true
+			out = append(out, area)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// renderSynced names the areas in sync, wrapped under their heading. A count
+// alone left you guessing which areas it meant.
+func renderSynced(areas []string, width int) string {
+	var b strings.Builder
+	heading := fmt.Sprintf("✓ in sync (%s)", plural(len(areas), "area"))
+	fmt.Fprintf(&b, "  %s\n", ruleStyle.Render(heading))
+
+	const indent = 4
+	limit := min(width, ruleCeiling)
+	line := strings.Repeat(" ", indent)
+	for i, area := range areas {
+		if i < len(areas)-1 {
+			area += ","
+		}
+		if len(line) > indent && len(line)+1+len(area) > limit {
+			b.WriteString(ruleStyle.Render(line) + "\n")
+			line = strings.Repeat(" ", indent)
+		}
+		if len(line) > indent {
+			line += " "
+		}
+		line += area
+	}
+	b.WriteString(ruleStyle.Render(line) + "\n")
 	return b.String()
 }
 
@@ -463,13 +515,13 @@ func renderSummary(verb, target, where, remote string, rows []Row, width int) st
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 
 	var moved, there []Row
-	synced := 0
+	var synced []string
 	for _, r := range rows {
 		switch {
 		case r.attention():
 			moved = append(moved, r)
 		case r.planted():
-			synced++
+			synced = append(synced, r.Name)
 		}
 		if r.onlyThere() {
 			there = append(there, r)
@@ -479,13 +531,13 @@ func renderSummary(verb, target, where, remote string, rows []Row, width int) st
 	if len(moved) > 0 {
 		b.WriteString("\n" + summaryGrid(moved, width))
 	}
-	if synced > 0 {
-		fmt.Fprintf(&b, "\n  %s\n", ruleStyle.Render(plural(synced, "planted area")+" in sync"))
+	if len(synced) > 0 {
+		b.WriteString("\n" + renderSynced(synced, width))
 	}
 	if len(there) > 0 {
 		b.WriteString("\n" + renderOnlyThere(remote, there, width))
 	}
-	if len(moved)+synced+len(there) == 0 {
+	if len(moved)+len(synced)+len(there) == 0 {
 		b.WriteString("\n  nothing to do\n")
 	}
 

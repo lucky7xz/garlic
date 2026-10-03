@@ -285,10 +285,13 @@ func TestHarvestPlan(t *testing.T) {
 
 	got := HarvestPlan(moves, visible)
 	want := Plan{
-		Take: []string{"agent-made.md", "agent-worked.md"},
-		Park: []string{"both-worked.md"},
-		Left: []string{"epics/fitness/notes.txt"},
-		Gone: []string{"agent-deleted.md"},
+		Take:      []string{"agent-made.md", "agent-worked.md"},
+		Park:      []string{"both-worked.md"},
+		Push:      []string{"i-worked.md"},
+		Left:      []string{"epics/fitness/notes.txt"},
+		Gone:      []string{"agent-deleted.md"},
+		LocalGone: []string{"i-deleted.md"},
+		Still:     []string{"still.md"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)

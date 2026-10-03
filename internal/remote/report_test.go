@@ -294,7 +294,7 @@ func TestRenderSummaryNeverNamesAFile(t *testing.T) {
 	}
 	got := renderSummary("status", "", "you@host:/root", "berta", rows, 80)
 
-	for _, want := range []string{"epics/fit", "scripts/app", "via git", "1 planted area in sync",
+	for _, want := range []string{"epics/fit", "scripts/app", "via git", "✓ in sync (1 area)", "    epics/cook",
 		"scripts/tests  4963 files", "garlic status <name> @ berta", "--all"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("summary missing %q:\n%s", want, got)
@@ -304,9 +304,9 @@ func TestRenderSummaryNeverNamesAFile(t *testing.T) {
 	if strings.Index(got, "epics/fit") > strings.Index(got, "scripts/tests") {
 		t.Errorf("planted areas should lead:\n%s", got)
 	}
-	// Clean areas fold away rather than taking a row each.
-	if strings.Contains(got, "epics/cook") {
-		t.Errorf("an in-sync area should fold into the count:\n%s", got)
+	// Clean areas are named, not given a row of the grid.
+	if strings.Contains(got, "│ epics/cook") {
+		t.Errorf("an in-sync area should not take a row:\n%s", got)
 	}
 }
 
@@ -366,5 +366,21 @@ func TestReportSpanningBulbsFoldsWhatNobodyPlanted(t *testing.T) {
 	}
 	if strings.Count(got, garlicMark) != 1 {
 		t.Errorf("want one report for the whole run:\n%s", got)
+	}
+}
+
+// An area is in sync only if nothing in it moved, on either side.
+func TestReportNamesSyncedAreas(t *testing.T) {
+	p := Plan{
+		Still: []string{"scripts/a/x.go", "scripts/b/y.go", "scripts/c/z.go"},
+		Take:  []string{"scripts/b/new.go"},
+		Push:  []string{"scripts/c/mine.go"},
+	}
+	if got := syncedAreas(p); !slices.Equal(got, []string{"scripts/a"}) {
+		t.Errorf("syncedAreas = %q, want [scripts/a]", got)
+	}
+	got := renderReportAt("status", "scripts", "host:/root", p, 80)
+	if !strings.Contains(got, "✓ in sync (1 area)\n    a\n") {
+		t.Errorf("report should name the synced area:\n%s", got)
 	}
 }

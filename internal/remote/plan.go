@@ -262,11 +262,12 @@ func unescapeName(s string) string {
 type Plan struct {
 	Take      []string // harvest: overwrite local with the remote's version
 	Park      []string // harvest: contested, so set the remote's version beside yours
-	Push      []string // plant: send this local file over
+	Push      []string // plant: send this local file over; status: changed here
 	Left      []string // harvest: new on the remote, in a category nobody planted
 	Gone      []string // the agent deleted it — reported, never acted on
 	Blocked   []string // plant: the agent has touched it, so it is not overwritten
 	LocalGone []string // you deleted it locally; the remote copy is left alone
+	Still     []string // harvest: planted and unchanged on both sides; nothing to do
 }
 
 func (p Plan) Empty() bool {
@@ -284,6 +285,7 @@ func (p Plan) With(q Plan) Plan {
 		Gone:      append(p.Gone, q.Gone...),
 		Blocked:   append(p.Blocked, q.Blocked...),
 		LocalGone: append(p.LocalGone, q.LocalGone...),
+		Still:     append(p.Still, q.Still...),
 	}
 }
 
@@ -305,6 +307,14 @@ func HarvestPlan(moves map[string]Movement, visible func(string) bool) Plan {
 			plan.Park = append(plan.Park, p)
 		case RemoteGone:
 			plan.Gone = append(plan.Gone, p)
+		// Your own changes are not harvest's to act on, but status reads this
+		// plan too, and an area you edited is not in sync.
+		case LocalMoved:
+			plan.Push = append(plan.Push, p)
+		case LocalGone:
+			plan.LocalGone = append(plan.LocalGone, p)
+		case Still:
+			plan.Still = append(plan.Still, p)
 		}
 	}
 	return plan
