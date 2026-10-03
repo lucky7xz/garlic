@@ -306,7 +306,8 @@ on top of yours while your objects stayed, leaving branch pointers and worktree
 disagreeing. Planting into an empty tree has no such hazard, which is why
 `plant --git` exists and harvest has no counterpart — it fetches instead.
 
-Everything else is up to you: the top-level `ignore` applies to every bulb, and
+Nor does anything a project's own `.gitignore` names — build output, caches,
+generated images. Beyond that, the top-level `ignore` applies to every bulb, and
 a bulb's own `ignore` adds to it. Patterns match whole path
 segments rather than substrings, so `dist` cannot swallow `distributed`.
 

@@ -22,6 +22,7 @@ func IsCommand(arg string) bool {
 
 // Run executes "<verb> [address] @ <remote>".
 func Run(cfg domain.Config, args []string) error {
+	clear(gitignores) // a .gitignore edited since the last run is read afresh
 	cmd, err := ParseCommand(args)
 	if err != nil {
 		return err
@@ -728,7 +729,7 @@ func visible(census Census, hidden map[string]bool) Census {
 func scope(census Census, addr Address, bulb domain.BoardOptions) Census {
 	out := Census{}
 	for rel, hash := range census {
-		if inScope(rel, addr, bulb.Extension, bulb.WholeFolder) && !ignored(rel, bulb.Ignore, false) {
+		if inScope(rel, addr, bulb.Extension, bulb.WholeFolder) && !stays(bulb, rel, false) {
 			out[rel] = hash
 		}
 	}

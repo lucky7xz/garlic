@@ -14,7 +14,8 @@ async_apps = ["xdg-open", "open", "dolphin", "gedit", "code", "nautilus", "thuna
 
 # ┌─ Ignore ─────────────────────────────────────────────────────────────────┐
 # │ Folders and files that never travel to or from a remote, from any bulb.
-# │ A bulb's own `ignore` adds to this list.
+# │ A bulb's own `ignore` adds to this list, and a project's .gitignore is
+# │ always honoured.
 # └──────────────────────────────────────────────────────────────────────────┘
 ignore = ["venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"]
 

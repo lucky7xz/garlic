@@ -267,7 +267,7 @@ func walkTree(dir string, bulb domain.BoardOptions, keepGit bool) ([]File, error
 			return err
 		}
 		rel := Rel(bulb, p)
-		if ignored(rel, bulb.Ignore, keepGit) {
+		if stays(bulb, rel, keepGit) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
