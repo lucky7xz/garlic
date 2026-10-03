@@ -178,7 +178,7 @@ func TestHarvestStatusSeesBothSidesMove(t *testing.T) {
 	}
 
 	named := w.status(app, false)
-	mustContain(t, named, "waiting to be collected (1)", "main.go", "not yet planted (1)", "notes.md")
+	mustContain(t, named, "waiting to be collected (1)", "main.go", "changed here (plant sends these) (1)", "notes.md")
 }
 
 func TestHarvestStatusAllIsOneReport(t *testing.T) {
@@ -216,7 +216,7 @@ func TestHarvestCollectsAndParks(t *testing.T) {
 	// The baseline moved with what was collected and parked: nothing waits, and
 	// your notes.md is now simply yours to plant, no longer contested.
 	after := w.status(app, false)
-	mustContain(t, after, "not yet planted (1)", "notes.md")
+	mustContain(t, after, "changed here (plant sends these) (1)", "notes.md")
 	for _, stale := range []string{"waiting to be collected", "changed on both sides"} {
 		if strings.Contains(after, stale) {
 			t.Errorf("after harvest, status still says %q:\n%s", stale, after)

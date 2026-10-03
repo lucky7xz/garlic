@@ -34,7 +34,7 @@ var labels = map[string]map[string]string{
 		"Park":      "changed on both sides",
 		"Left":      "on remote, in nothing you planted",
 		"Gone":      "removed on remote",
-		"Push":      "not yet planted",
+		"Push":      "changed here (plant sends these)",
 		"Blocked":   "changed by the agent",
 		"LocalGone": "gone from your side",
 	},
