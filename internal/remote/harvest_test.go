@@ -213,9 +213,14 @@ func TestHarvestCollectsAndParks(t *testing.T) {
 		t.Errorf("the agent's notes.md should be parked beside yours, got %q", s)
 	}
 
-	// The baseline moved with what was collected, so nothing waits any more.
-	if after := w.status(app, false); strings.Contains(after, "waiting to be collected") {
-		t.Errorf("harvested work still waits:\n%s", after)
+	// The baseline moved with what was collected and parked: nothing waits, and
+	// your notes.md is now simply yours to plant, no longer contested.
+	after := w.status(app, false)
+	mustContain(t, after, "not yet planted (1)", "notes.md")
+	for _, stale := range []string{"waiting to be collected", "changed on both sides"} {
+		if strings.Contains(after, stale) {
+			t.Errorf("after harvest, status still says %q:\n%s", stale, after)
+		}
 	}
 }
 
