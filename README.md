@@ -169,6 +169,8 @@ ignore   = ["dist", "target"]
 
 > [!IMPORTANT]
 > Upgrading from before `async_apps`, `alt_editor` and `alt_file_manager` existed? Copy them across from the [default template](internal/config/bootstrap/config.toml). A `[[remote]]` block must stay **last** in the file — a TOML table header captures every key that follows it.
+>
+> Upgrading to 0.2.0? Garlic now honours each project's `.gitignore`, and a top-level `ignore` (see the template) applies to every bulb. Files planted before that are now ignored stay on the remote until you `wipe` and plant again.
 
 ## 🌱 Planting and harvesting
 

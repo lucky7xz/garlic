@@ -218,3 +218,10 @@ func TestCensusScript(t *testing.T) {
 		t.Errorf("no dirs should mean the whole root, got %v", got)
 	}
 }
+
+// A remote with no host must never be taken for this machine.
+func TestDialNeedsAHost(t *testing.T) {
+	if _, err := dial(domain.Remote{Name: "box", Root: "/srv"}); err == nil || !strings.Contains(err.Error(), "no host") {
+		t.Errorf("dial without a host = %v, want a no-host error", err)
+	}
+}

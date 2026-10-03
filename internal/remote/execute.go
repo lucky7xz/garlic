@@ -117,6 +117,9 @@ type conn struct {
 }
 
 func dial(r domain.Remote) (*conn, error) {
+	if r.Host == "" {
+		return nil, fmt.Errorf("remote %q has no host", r.Name)
+	}
 	if r.Root == "" {
 		return nil, fmt.Errorf("remote %q has no root", r.Name)
 	}
