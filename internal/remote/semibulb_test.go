@@ -91,6 +91,22 @@ func TestSelectOnSemiBulbIgnoresProjectDepth(t *testing.T) {
 	}
 }
 
+// A folder that exists but carries no clove is not missing, it is untracked,
+// and the error has to say which, or it reads like a typo you did not make.
+func TestSelectNamesTheMissingClove(t *testing.T) {
+	opts := []domain.BoardOptions{semiBulb(t)}
+
+	_, err := Select(Address{Bulb: "scripts", Area: "neofetch"}, opts, false)
+	if err == nil || !strings.Contains(err.Error(), "no .clove.md") {
+		t.Errorf("untracked folder: got %v, want it to name the missing .clove.md", err)
+	}
+
+	_, err = Select(Address{Bulb: "scripts", Area: "nope"}, opts, false)
+	if err == nil || !strings.Contains(err.Error(), `no area "nope"`) {
+		t.Errorf("absent folder: got %v, want no area", err)
+	}
+}
+
 // A full bulb keeps the old meaning: the category is an area of many projects.
 func TestFullBulbUnaffectedByWholeFolder(t *testing.T) {
 	opts := selectTestBoard(t)

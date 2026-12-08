@@ -161,7 +161,7 @@ func Select(addr Address, opts []domain.BoardOptions, keepGit bool) ([]File, err
 	if addr.Area != "" && !slices.ContainsFunc(all, func(f File) bool {
 		return strings.HasPrefix(f.Rel, path.Join(bulb.Name, addr.Area)+"/")
 	}) {
-		return nil, fmt.Errorf("no area %q on bulb %q", addr.Area, addr.Bulb)
+		return nil, missingArea(addr, bulb)
 	}
 
 	var files []File
@@ -177,6 +177,19 @@ func Select(addr Address, opts []domain.BoardOptions, keepGit bool) ([]File, err
 		return nil, fmt.Errorf("nothing on the board at %q", addr.Bulb)
 	}
 	return files, nil
+}
+
+// missingArea tells a folder that is not there from one that is there but off
+// the board: the second is no typo, it lacks the file that puts it in play.
+func missingArea(addr Address, bulb domain.BoardOptions) error {
+	info, err := os.Stat(filepath.Join(bulb.Path, addr.Area))
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("no area %q on bulb %q", addr.Area, addr.Bulb)
+	}
+	if bulb.WholeFolder {
+		return fmt.Errorf("%q on bulb %q has no %s, so it isn't on the board", addr.Area, addr.Bulb, bulb.Extension)
+	}
+	return fmt.Errorf("%q on bulb %q holds no %s project, so it isn't on the board", addr.Area, addr.Bulb, bulb.Extension)
 }
 
 // BulbFiles is everything on a bulb that travels. Unlike Select it is content
