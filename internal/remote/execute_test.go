@@ -172,8 +172,8 @@ func TestCensusScript(t *testing.T) {
 	for _, rel := range []string{
 		"scripts/app/main.go",
 		"scripts/app/venv/bin/python",
-		"scripts/hyprnix/.git/HEAD",
-		"scripts/hyprnix/flake.nix",
+		"scripts/nixconf/.git/HEAD",
+		"scripts/nixconf/flake.nix",
 		"epics/cook/cook.md",
 	} {
 		full := filepath.Join(root, rel)
@@ -203,13 +203,13 @@ func TestCensusScript(t *testing.T) {
 	}
 
 	got := run([]string{"scripts", "missing"}, true)
-	want := []string{"scripts/app/main.go", "scripts/hyprnix/.git", "scripts/hyprnix/flake.nix"}
+	want := []string{"scripts/app/main.go", "scripts/nixconf/.git", "scripts/nixconf/flake.nix"}
 	if !slices.Equal(got, want) {
 		t.Errorf("census = %v, want %v", got, want)
 	}
 
-	got = run([]string{"scripts/hyprnix"}, false)
-	want = []string{"scripts/hyprnix/.git/HEAD", "scripts/hyprnix/flake.nix"}
+	got = run([]string{"scripts/nixconf"}, false)
+	want = []string{"scripts/nixconf/.git/HEAD", "scripts/nixconf/flake.nix"}
 	if !slices.Equal(got, want) {
 		t.Errorf("census without skipGit = %v, want %v", got, want)
 	}

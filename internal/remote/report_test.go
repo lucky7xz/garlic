@@ -261,8 +261,8 @@ func TestSummarizeRepoReplacesItsCounts(t *testing.T) {
 }
 
 func TestSummarizeRemoteOnlyRepo(t *testing.T) {
-	rows := summarize(Plan{}, Manifest{}, nil, []string{"scripts/hyprnix"})
-	if len(rows) != 1 || rows[0] != (Row{Name: "scripts/hyprnix", RemoteRepo: true}) {
+	rows := summarize(Plan{}, Manifest{}, nil, []string{"scripts/nixconf"})
+	if len(rows) != 1 || rows[0] != (Row{Name: "scripts/nixconf", RemoteRepo: true}) {
 		t.Errorf("rows = %+v, want one remote-only repo row", rows)
 	}
 }
@@ -270,7 +270,7 @@ func TestSummarizeRemoteOnlyRepo(t *testing.T) {
 // A repository you never planted is listed under what only the remote holds,
 // never in the grid of what you planted.
 func TestRenderSummaryRemoteOnlyRepoIsNotPlanted(t *testing.T) {
-	rows := []Row{{Name: "scripts/hyprnix", RemoteRepo: true}}
+	rows := []Row{{Name: "scripts/nixconf", RemoteRepo: true}}
 	got := renderSummary("status", "", "you@host:/root", "berta", rows, 80)
 
 	for _, unwanted := range []string{"in sync", "┌", "planted │"} {
@@ -278,7 +278,7 @@ func TestRenderSummaryRemoteOnlyRepoIsNotPlanted(t *testing.T) {
 			t.Errorf("summary has %q:\n%s", unwanted, got)
 		}
 	}
-	for _, want := range []string{"only on berta, never planted", "scripts/hyprnix  git repository"} {
+	for _, want := range []string{"only on berta, never planted", "scripts/nixconf  git repository"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("summary missing %q:\n%s", want, got)
 		}
@@ -343,8 +343,8 @@ func TestFoldLeft(t *testing.T) {
 		"epics/bio/README.md",
 		"scripts/loose.md",
 	}
-	got := foldLeft(rels, []string{"scripts/hyprnix"}, "")
-	want := []string{"scripts/loose.md", "epics/bio/ (1 file)", "scripts/hyprnix/ (git repository)", "scripts/tests/ (2 files)"}
+	got := foldLeft(rels, []string{"scripts/nixconf"}, "")
+	want := []string{"scripts/loose.md", "epics/bio/ (1 file)", "scripts/nixconf/ (git repository)", "scripts/tests/ (2 files)"}
 	if !slices.Equal(got, want) {
 		t.Errorf("foldLeft = %q, want %q", got, want)
 	}

@@ -8,8 +8,8 @@ import (
 )
 
 func TestRenderBar(t *testing.T) {
-	got := renderBar("sending", 1, 4, "brasa/static/x.png", 80)
-	want := "  sending   1/4 ━━━━━─────────────── brasa/static/x.png"
+	got := renderBar("sending", 1, 4, "myapp/static/x.png", 80)
+	want := "  sending   1/4 ━━━━━─────────────── myapp/static/x.png"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

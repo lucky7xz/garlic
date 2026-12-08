@@ -7,10 +7,10 @@ import (
 )
 
 func TestGitignoreExcludes(t *testing.T) {
-	g := parseGitignore("scripts/chronyx/brasa", `
-# Emulator artifacts
-static/emu/
-.emu-build/
+	g := parseGitignore("scripts/toolbox/myapp", `
+# Build artifacts
+static/gen/
+.out-build/
 *.pyc
 /data.json
 docs/**/draft.md
@@ -22,19 +22,19 @@ build
 		rel  string
 		want bool
 	}{
-		{"scripts/chronyx/brasa/.emu-build/rootfs-flat/05d8.bin", true},
-		{"scripts/chronyx/brasa/static/emu/disk.img", true},
-		{"scripts/chronyx/brasa/static/site.css", false},
-		{"scripts/chronyx/brasa/app/__init__.pyc", true},
-		{"scripts/chronyx/brasa/data.json", true},
-		{"scripts/chronyx/brasa/app/data.json", false}, // anchored to the .gitignore's folder
-		{"scripts/chronyx/brasa/docs/a/b/draft.md", true},
-		{"scripts/chronyx/brasa/docs/draft.md", true},
-		{"scripts/chronyx/brasa/build/keep.txt", true}, // an ignored folder cannot be re-included
-		{"scripts/chronyx/brasa/#hash.md", true},
-		{"scripts/chronyx/brasa/main.go", false},
-		{"scripts/chronyx/todo.clove.md", false}, // outside the .gitignore's folder
-		{"scripts/chronyx/.emu-build/x", false},
+		{"scripts/toolbox/myapp/.out-build/objects/05d8.bin", true},
+		{"scripts/toolbox/myapp/static/gen/disk.img", true},
+		{"scripts/toolbox/myapp/static/site.css", false},
+		{"scripts/toolbox/myapp/app/__init__.pyc", true},
+		{"scripts/toolbox/myapp/data.json", true},
+		{"scripts/toolbox/myapp/app/data.json", false}, // anchored to the .gitignore's folder
+		{"scripts/toolbox/myapp/docs/a/b/draft.md", true},
+		{"scripts/toolbox/myapp/docs/draft.md", true},
+		{"scripts/toolbox/myapp/build/keep.txt", true}, // an ignored folder cannot be re-included
+		{"scripts/toolbox/myapp/#hash.md", true},
+		{"scripts/toolbox/myapp/main.go", false},
+		{"scripts/toolbox/todo.clove.md", false}, // outside the .gitignore's folder
+		{"scripts/toolbox/.out-build/x", false},
 	}
 	for _, c := range cases {
 		if got := g.excludes(c.rel); got != c.want {
@@ -71,8 +71,8 @@ func TestBulbFilesHonourGitignore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("garlic/.gitignore", ".emu-build/\n*.log\n")
-	write("garlic/.emu-build/rootfs/a.bin", "x")
+	write("garlic/.gitignore", ".out-build/\n*.log\n")
+	write("garlic/.out-build/objs/a.bin", "x")
 	write("garlic/run.log", "x")
 
 	files, err := BulbFiles(bulb, false)
@@ -83,7 +83,7 @@ func TestBulbFilesHonourGitignore(t *testing.T) {
 	for _, f := range files {
 		seen[f.Rel] = true
 	}
-	for _, rel := range []string{"scripts/garlic/.emu-build/rootfs/a.bin", "scripts/garlic/run.log"} {
+	for _, rel := range []string{"scripts/garlic/.out-build/objs/a.bin", "scripts/garlic/run.log"} {
 		if seen[rel] {
 			t.Errorf("%s travelled despite the .gitignore", rel)
 		}
@@ -95,9 +95,9 @@ func TestBulbFilesHonourGitignore(t *testing.T) {
 	}
 
 	// The remote side is filtered by the same rules.
-	got := scope(Census{"scripts/garlic/.emu-build/rootfs/a.bin": "A", "scripts/garlic/main.go": "B"},
+	got := scope(Census{"scripts/garlic/.out-build/objs/a.bin": "A", "scripts/garlic/main.go": "B"},
 		Address{Bulb: "scripts"}, bulb)
-	if _, ok := got["scripts/garlic/.emu-build/rootfs/a.bin"]; ok || len(got) != 1 {
+	if _, ok := got["scripts/garlic/.out-build/objs/a.bin"]; ok || len(got) != 1 {
 		t.Errorf("scope = %v, want only main.go", got)
 	}
 }

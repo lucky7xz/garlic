@@ -205,11 +205,11 @@ func TestSplitRepos(t *testing.T) {
 	}
 	bulb := domain.BoardOptions{Name: "scripts", Path: dir}
 
-	planted, remoteOnly := splitRepos(bulb, []string{"garlic", "hyprnix", "plain"})
+	planted, remoteOnly := splitRepos(bulb, []string{"garlic", "nixconf", "plain"})
 	if len(planted) != 1 || planted[0] != "garlic" {
 		t.Errorf("planted = %v, want [garlic]", planted)
 	}
-	if len(remoteOnly) != 2 || remoteOnly[0] != "hyprnix" || remoteOnly[1] != "plain" {
-		t.Errorf("remoteOnly = %v, want [hyprnix plain]", remoteOnly)
+	if len(remoteOnly) != 2 || remoteOnly[0] != "nixconf" || remoteOnly[1] != "plain" {
+		t.Errorf("remoteOnly = %v, want [nixconf plain]", remoteOnly)
 	}
 }

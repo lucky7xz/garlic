@@ -228,17 +228,17 @@ func TestHarvestWhatYouNeverPlanted(t *testing.T) {
 	w := newWorld(t)
 	w.plant(app, false)
 	w.writeRemote("scripts/tests/a.txt", "x\n")
-	w.writeRemote("scripts/hyprnix/.git/HEAD", "ref: refs/heads/main\n")
-	w.writeRemote("scripts/hyprnix/flake.nix", "{}\n")
+	w.writeRemote("scripts/nixconf/.git/HEAD", "ref: refs/heads/main\n")
+	w.writeRemote("scripts/nixconf/flake.nix", "{}\n")
 
 	overview := w.status(Address{}, true)
 	mustContain(t, overview, "only on box, never planted", "scripts/tests", "1 file",
-		"scripts/hyprnix", "git repository", "✓ in sync (1 area)")
+		"scripts/nixconf", "git repository", "✓ in sync (1 area)")
 
 	// No local folder means no fetch: harvest names the repo and moves on.
 	got := w.harvest(Address{Bulb: "scripts"})
-	mustContain(t, got, "hyprnix/ (git repository)", "tests/ (1 file)")
-	if _, err := os.Stat(filepath.Join(w.local, "scripts", "hyprnix")); err == nil {
+	mustContain(t, got, "nixconf/ (git repository)", "tests/ (1 file)")
+	if _, err := os.Stat(filepath.Join(w.local, "scripts", "nixconf")); err == nil {
 		t.Error("harvest created a folder for a repo you never planted")
 	}
 }
